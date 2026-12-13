@@ -1,0 +1,167 @@
+import { api, toast } from "./view";
+export function thread(question) {
+  return {
+    question,
+    messages: [],
+    draft: "",
+    pending: "",
+    error: "",
+    usage: 0,
+    estimate: false,
+    handle: crypto.randomUUID(),
+    partial: "",
+  };
+}
+export function workspace() {
+  return {
+    mode: "keyword",
+    length: "medium",
+    draft: "",
+    prompt: "",
+    batch: false,
+    save: false,
+    fmt: "md",
+    items: [],
+    index: 0,
+    running: false,
+  };
+}
+export const active = (w) => w.items[w.index];
+export const title = (w) => w.items[0]?.question || w.draft.trim() || "新会话";
+export function splitQuestions(text) {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:[-*•]+|\d+[.)、])\s*/, "").trim())
+    .filter(Boolean);
+}
+export async function exportItem(w, t, mode, auto = false) {
+  const key = await api(
+    "export",
+    t.messages,
+    mode,
+    w.fmt,
+    auto ? t.handle : "",
+  );
+  if (!auto) toast("已保存 · " + key);
+  t.file = key;
+}
+export async function saveSummary(t) {
+  const answer = { role: "assistant", content: t.summary };
+  t.summaryFile = await api(
+    "export",
+    [t.messages[0], answer],
+    "summary",
+    "md",
+    "",
+  );
+  toast("总结已保存 · " + t.summaryFile);
+}
+export async function execute(
+  w,
+  items,
+  name,
+  notify,
+  summary = false,
+  stream = false,
+) {
+  if (w.running) return;
+  w.running = true;
+  w.stop = false;
+  try {
+    for (const t of items) {
+      if (w.stop) break;
+      const uid = crypto.randomUUID();
+      const kind = summary
+        ? "AI总结"
+        : t.messages.length
+          ? "追问"
+          : w.batch
+            ? "批量问答"
+            : "提问";
+      const query = t.messages.length ? t.draft.trim() : t.question;
+      const messages = summary
+        ? t.messages
+        : [...t.messages, { role: "user", content: query }];
+      t.pending = kind;
+      t.error = "";
+      t.partial = "";
+      t.start = Date.now();
+      t.profile = name;
+      t.position = null;
+      notify(w, false, t);
+      let polling = false,
+        finished = false;
+      const interval =
+        stream &&
+        setInterval(async () => {
+          if (polling) return;
+          polling = true;
+          try {
+            const text = await api("progress", uid);
+            if (!finished && text !== t.partial) {
+              t.partial = text;
+              notify(w, true, t);
+            }
+          } catch {
+          } finally {
+            polling = false;
+          }
+        }, 240);
+      try {
+        const r = await api(
+          "ask",
+          uid,
+          name,
+          { mode: w.mode, length: w.length, custom_prompt: w.prompt },
+          messages,
+          kind,
+        );
+        if (r.error) throw Error(r.error);
+        t.usage += r.usage.total;
+        t.estimate ||= r.usage.estimated;
+        const answer = {
+          role: "assistant",
+          content: r.answer,
+          model: r.model,
+          seconds: r.seconds,
+          usage: r.usage,
+        };
+        if (summary) {
+          t.summary = r.answer;
+          t.summaryFile = "";
+          try {
+            await saveSummary(t);
+          } catch (e) {
+            toast("总结保存失败 · " + e.message);
+          }
+        } else {
+          t.messages = [...messages, answer];
+          t.summary = "";
+          t.summaryFile = "";
+          t.draft = "";
+          if (w.save) {
+            try {
+              await exportItem(w, t, "full", true);
+            } catch (err) {
+              toast("自动保存失败 · " + err.message);
+            }
+          }
+        }
+        if (r.warning) toast(r.warning);
+      } catch (e) {
+        t.error = e.message;
+        t.retryKind = kind;
+      } finally {
+        finished = true;
+        clearInterval(interval);
+        t.pending = "";
+        t.partial = "";
+        t.position = null;
+        if (!w.stop && t !== items.at(-1)) notify(w, false, t);
+      }
+    }
+  } finally {
+    w.running = false;
+    notify(w);
+  }
+}

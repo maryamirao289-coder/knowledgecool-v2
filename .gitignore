@@ -1,0 +1,28 @@
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyInstaller temporary output
+build/
+dist/
+*.spec
+knowledge_base_build_*/
+
+# Local/editor/runtime files
+.vscode/
+.idea/
+*.tmp
+*.log
+.knowledge_base_meta.json
+
+# Local user data should stay outside the repository
+config.json
+usage_stats.json
+.venv/
+node_modules/
+ui-dist/
+*.local
+.qa/
+.ruff_cache/
+/*.exe
+/更新规划.txt
