@@ -27,11 +27,16 @@ try {
       theme: "浅色",
       selected_api_profile: "默认接口",
       api_profiles: {
+        Astra: { model: "gpt-6.3-astra", base_url: "https://example.org/v1" },
         默认接口: { model: "qwen-plus", base_url: "https://example.org/v1" },
       },
       presets: { OpenAI: {} },
       custom_prompts: {},
-      mode_model_bindings: {},
+      mode_model_bindings: {
+        keyword: "默认接口",
+        vision: "默认接口",
+        detailed: "默认接口",
+      },
       output_dir: "D:\\文档\\知识库",
     };
     const content =
@@ -175,7 +180,12 @@ try {
   await page.waitForFunction(
     () => document.body.style.getPropertyValue("--blur") === "9px",
   );
-  assert.equal(await page.evaluate(()=>getComputedStyle(document.body,"::before").backdropFilter),"blur(9px)")
+  assert.equal(
+    await page.evaluate(
+      () => getComputedStyle(document.body, "::before").backdropFilter,
+    ),
+    "blur(9px)",
+  );
   await page.setViewportSize({ width: 890, height: 620 });
   await shot("small");
   await click("settings");
@@ -206,8 +216,25 @@ try {
   await shot("english");
   assert.equal(await page.locator("[data-act=settings]").count(), 1);
   await page.click("[data-val=vision]");
-  await page.setInputFiles("#upload", ".qa/home.png");
+  const original = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 4096;
+    canvas.height = 512;
+    canvas.getContext("2d").fillText("const answer = 42;", 10, 20);
+    return canvas.toDataURL();
+  });
+  const file = {
+    name: "code.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(original.split(",")[1], "base64"),
+  };
+  await page.setInputFiles("#upload", file);
   await page.waitForSelector(".vision img");
+  assert.equal(await page.isChecked("#compress"), false);
+  await page.check("#compress");
+  assert.match(await page.innerText("#imageInfo"), /2048 × 256/);
+  await page.uncheck("#compress");
+  assert.match(await page.innerText("#imageInfo"), /4096 × 512/);
   await page.fill("#draft", "Describe this");
   await click("send");
   await page.waitForSelector(".answerMeta");
@@ -216,6 +243,7 @@ try {
       calls.at(-1)[3][0].image.startsWith("data:image/png"),
     ),
   );
+  assert.equal(await page.evaluate(() => calls.at(-1)[3][0].image), original);
   await click("illustrate");
   assert.equal(await page.locator("#design option").count(), 4);
   await page.selectOption("#design", "custom");
@@ -229,11 +257,60 @@ try {
   await page.reload();
   await page.waitForSelector(".answerMeta");
   assert.equal(await page.locator(".question").innerText(), "Describe this");
+  await page.fill("#follow", "check again");
+  await click("send");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".answerMeta").length === 2,
+  );
+  assert.equal(await page.evaluate(() => calls.at(-1)[3][0].image), original);
   await click("pin");
   await page.click("dialog .danger");
   await page.waitForSelector(".pinned", { state: "hidden" });
   await page.reload();
   await page.waitForSelector("#draft");
+  await page.selectOption("#model", "Astra");
+  await page.click("[data-val=detailed]");
+  await page.click("[data-val=vision]");
+  await page.setInputFiles("#upload", file);
+  await page.waitForSelector(".vision img");
+  await page.check("#compress");
+  await page.fill("#draft", "compressed");
+  await click("send");
+  await page.waitForSelector(".answerMeta");
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const img = new Image();
+      img.src = calls.at(-1)[3][0].image;
+      await img.decode();
+      return [img.width, img.height];
+    }),
+    [2048, 256],
+  );
+  await click("new");
+  await click("library");
+  await click("home");
+  assert.equal(await page.inputValue("#model"), "Astra");
+  await click("new");
+  await page.selectOption("#model", "默认接口");
+  await page.click('[data-act=session][data-val="1"]');
+  assert.equal(await page.inputValue("#model"), "Astra");
+  await page.click("[data-val=keyword]");
+  await page.check("#batch");
+  await page.fill("#draft", "one\\ntwo".replace("\\n", "\n"));
+  await page.evaluate(() => {
+    window.count = 0;
+    window.pywebview.api.ask = (id) =>
+      new Promise((r) => {
+        window.count++;
+        window.pywebview.api.cancel = (key) => {
+          if (key === id) r({ error: "已中止" });
+        };
+      });
+  });
+  await click("send");
+  await click("stop");
+  await page.waitForSelector("[data-act=retry]");
+  assert.equal(await page.evaluate(() => window.count), 1);
   assert.deepEqual(errors, []);
   console.log("Desktop interaction checks passed");
 } finally {

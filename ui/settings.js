@@ -66,6 +66,7 @@ export function settings(cfg, save) {
     p.base_url = $("#base").value.trim().replace(/\/+$/, "");
     p.model = $("#modelName").value.trim();
     p.provider = $("#provider").value;
+    p.vision_responses = $("#visionResponses").checked;
     p.stream = $("#stream").checked;
     if ($("#secret").value || $("#clearKey").checked)
       p.api_key = $("#secret").value.trim();
@@ -90,6 +91,7 @@ export function settings(cfg, save) {
  ${field(tr("API 地址"), input("base", p.base_url))}${field(tr("模型名称"), input("modelName", p.model))}</div>
  <small class="endpoint"></small>
  ${field("API Key", input("secret", "", p.api_key || p.has_key ? tr("已保存，留空保留原密钥") : tr("本地接口可留空"), "password"))}
+ <label><input id="visionResponses" type="checkbox" ${p.vision_responses ? "checked" : ""}> ${tr("识图使用 Responses API（非流式）")}</label>
  <div class="row wrap"><label><input id="stream" type="checkbox" ${p.stream ? "checked" : ""}> ${tr("流式显示")}</label><label><input id="clearKey" type="checkbox"> ${tr("清除已存密钥")}</label><small>${tr("密钥保存在本机配置中")}</small></div>`;
     $("#bind").innerHTML = Object.entries(keys)
       .map(([k, label]) =>

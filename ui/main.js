@@ -1,6 +1,8 @@
 import {
   appearance,
   vision,
+  bindQuality,
+  prepareImage,
   photo,
   illustrate,
   persist,
@@ -50,16 +52,16 @@ let cfg,
   w = workspace(),
   sessions = [w];
 const main = $("main");
-const model = () => cfg.selected_api_profile;
+const model = () => w.profile || cfg.selected_api_profile;
 const choose = async (changes) => {
   cfg = await api("configure", changes);
   document.documentElement.dataset.theme = cfg.theme;
 };
-async function bindings() {
+function bindings() {
+  if (w.manual || w.items.length) return;
   const map = cfg.mode_model_bindings;
   const name = (w.length === "detailed" && map.detailed) || map[w.mode];
-  if (name && name in cfg.api_profiles && name !== model())
-    await choose({ selected_api_profile: name });
+  w.profile = name && cfg.api_profiles[name] ? name : cfg.selected_api_profile;
 }
 function sidebar() {
   $("#side").innerHTML = `<div class="brand">${logo}${tr("知识库")}</div>
@@ -86,8 +88,18 @@ function top() {
     setLanguage(cfg.language);
     draw();
   };
+  if (!cfg.api_profiles[model()])
+    $("#model").prepend(
+      new Option(tr("原接口已删除，请手动选择模型"), "", true, true),
+    );
+  $("#model").disabled = w.running;
   $("#model").onchange = async (e) => {
-    await choose({ selected_api_profile: e.target.value });
+    const current = w,
+      name = e.target.value;
+    current.profile = name;
+    current.manual = true;
+    persist(current);
+    await choose({ selected_api_profile: name, manual_model: true });
     draw();
   };
 }
@@ -168,18 +180,30 @@ function composer() {
       w.prompt = cfg.custom_prompts[w.promptName] || "";
       draw();
     };
-  } else if (w.mode === "vision")
+  } else if (w.mode === "vision") {
+    bindQuality(w, persist);
     $("#upload").onchange = (e) => attach(e.target.files[0]);
-  else
+  } else
     $("#batch").onchange = (e) => {
       w.batch = e.target.checked;
       draw();
     };
 }
+const loadingImages = new WeakMap();
 async function attach(file) {
-  const target = w;
-  target.image = await photo(file);
-  if (w === target) draw();
+  if (!file) return;
+  const target = w,
+    job = photo(file);
+  loadingImages.set(target, job);
+  try {
+    const data = await job;
+    if (loadingImages.get(target) !== job || target.mode !== "vision") return;
+    target.image = data;
+    persist(target);
+    if (w === target && page === "home") draw();
+  } finally {
+    if (loadingImages.get(target) === job) loadingImages.delete(target);
+  }
 }
 document.addEventListener("paste", (e) => {
   if (
@@ -200,7 +224,7 @@ function conversation() {
   main.innerHTML = `<div class="conversation">
  <div class="row wrap toolbar">${w.batch ? select("items", Object.fromEntries(w.items.map((x, j) => [j, (x.pending ? "…" : x.error ? "!" : x.messages.length ? "✓" : "○") + " " + (j + 1) + ". " + x.question])), String(w.index)) : `<strong class="truncate">${esc(t.question)}</strong>`}
  <small>${w.batch ? done + "/" + w.items.length + " · " : ""}${t.estimate ? "≈" : ""}${num(t.usage)} Token</small><span class="grow"></span>
- ${w.batch && w.running ? b("stop", "circle-stop", w.stop ? tr("正在收尾") : tr("本题后停止")) : ""}
+ ${w.running ? b("stop", "circle-stop", w.stop ? tr("正在中止") : tr("中止回答"), "danger") : ""}
  ${has ? b("latest", "download", tr("保存最新回答")) + b("full", "files", tr("保存完整会话")) + b("illustrate", "image", tr("生图")) + b("summary", "sparkles", tr("AI 综合总结"), "soft") : ""}</div>
  <div class="scroll" id="reading"><div class="paper">${w.image ? `<img class="attachment" src="${esc(w.image)}">` : ""}
  ${t.messages.map((m, j) => (m.role === "user" ? `<div class="question">${esc(m.content)}</div>` : `<div class="answerMeta row">${i("sparkles")}${esc(m.model)}<small>${m.seconds}${tr(" 秒")} · ${m.usage.estimated ? "≈" : ""}${num(m.usage.total)} Token</small><span class="grow"></span>${b("copy", "copy", tr("复制"), "", tr("复制回答"), j)}</div><article data-index="${j}"></article>`)).join("")}
@@ -288,11 +312,23 @@ function notify(s, part = false, changed = null) {
 }
 function send(summary = false) {
   if (w.running) return toast(tr("当前会话正在生成"));
+  if (!cfg.api_profiles[model()])
+    return toast(tr("原接口已删除，请手动选择模型"));
+  w.profile = model();
   const stream = cfg.api_profiles[model()].stream;
   if (!w.items.length) {
+    if (w.mode === "vision" && loadingImages.has(w))
+      return toast(tr("图片正在载入，请稍候"));
     if (w.mode === "vision" && !w.image) return toast(tr("请选择图片"));
     if (!w.draft.trim()) return $("#draft").focus();
     if (w.mode === "custom" && !w.prompt.trim()) return $("#prompt").focus();
+    if (w.mode === "vision") {
+      try {
+        prepareImage(w);
+      } catch (err) {
+        return toast(err.message);
+      }
+    }
     w.items = (w.batch ? splitQuestions(w.draft) : [w.draft.trim()]).map(
       thread,
     );
@@ -307,7 +343,12 @@ function send(summary = false) {
 }
 function close(s) {
   sessions = sessions.filter((x) => x !== s);
-  if (!sessions.length) sessions.push(workspace());
+  if (!sessions.length)
+    sessions.push({
+      ...workspace(),
+      profile: cfg.selected_api_profile,
+      manual: !!cfg.manual_model,
+    });
   if (w === s) w = sessions[0];
   draw();
 }
@@ -317,12 +358,39 @@ async function act(a, v) {
     return draw();
   }
   if (a === "settings")
-    return settings(cfg, async (delta) => {
-      if (sessions.some((s) => s.running))
-        throw Error(tr("有会话正在生成，请完成后再更改接口配置"));
-      await choose(delta);
-      draw();
-    });
+    return settings(
+      {
+        ...cfg,
+        selected_api_profile: cfg.api_profiles[model()]
+          ? model()
+          : cfg.selected_api_profile,
+      },
+      async (delta) => {
+        if (sessions.some((s) => s.running))
+          throw Error(tr("有会话正在生成，请完成后再更改接口配置"));
+        const names = new Map(
+          Object.entries(delta.api_profiles).map(([key, p]) => [
+            p.original || key,
+            key,
+          ]),
+        );
+        const changed = delta.selected_api_profile !== names.get(model());
+        await choose({
+          ...delta,
+          manual_model: !!(changed || cfg.manual_model),
+        });
+        for (const session of sessions) {
+          if (session.profile)
+            session.profile = names.get(session.profile) || session.profile;
+          if (session === w && changed) {
+            session.profile = delta.selected_api_profile;
+            session.manual = true;
+          }
+          persist(session);
+        }
+        draw();
+      },
+    );
   if (a === "directory") return api("directory", false);
   if (a === "folder") {
     if (sessions.some((s) => s.running))
@@ -374,6 +442,8 @@ async function act(a, v) {
     if (sessions.length >= 10)
       return toast(tr("已暂存 10 个会话，请先关闭一个"));
     w = Object.assign(workspace(), {
+      profile: model(),
+      manual: w.manual || !!w.items.length,
       fmt: w.fmt,
       length: w.length,
       mode: w.mode,
@@ -382,7 +452,7 @@ async function act(a, v) {
     });
     sessions.unshift(w);
     page = "home";
-    await bindings();
+    bindings();
     draw();
     return $("#draft").focus();
   }
@@ -390,7 +460,6 @@ async function act(a, v) {
     persist(w);
     w = sessions[v];
     page = "home";
-    await bindings();
     return draw();
   }
   if (a === "close") {
@@ -419,7 +488,7 @@ async function act(a, v) {
     w[a] = v;
     if (w.mode !== "vision") w.image = "";
     if (["custom", "vision"].includes(w.mode)) w.batch = false;
-    await bindings();
+    bindings();
     draw();
     return $("#draft").focus();
   }
@@ -463,8 +532,12 @@ async function act(a, v) {
       true,
     );
   if (a === "stop") {
+    if (w.stop || !w.request) return;
     w.stop = true;
+    const id = w.request;
     draw();
+    await api("cancel", id);
+    return;
   }
   if (a === "send" || a === "summary" || a === "retry")
     return send(
@@ -538,10 +611,11 @@ async function boot() {
     }
     w = sessions[0];
   }
-  const m =
-    (w.length === "detailed" && cfg.mode_model_bindings.detailed) ||
-    cfg.mode_model_bindings[w.mode];
-  if (m && m in cfg.api_profiles) cfg.selected_api_profile = m;
+  for (const session of sessions) {
+    session.profile ||= active(session)?.profile || cfg.selected_api_profile;
+    session.manual ??= !!cfg.manual_model;
+  }
+  bindings();
   draw();
   document.body.dataset.ready = "true";
 }

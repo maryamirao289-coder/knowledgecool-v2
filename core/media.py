@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from .chat import NoRedirect, endpoint
+from .transport import Control
 
 STYLES = {
     "diagram": "Engineering diagram on a light grid, crisp vector cutaways, numbered callouts, accurate arrows and a compact legend.",
@@ -54,7 +55,9 @@ def image_url(base):
     )
 
 
-def generate(profile, source, style, custom, language, root):
+def generate(profile, source, style, custom, language, root, control=None):
+    control = control or Control()
+    control.check()
     design = custom.strip() if style == "custom" else STYLES.get(style)
     if not design:
         raise ValueError("Specify an illustration style")
@@ -78,7 +81,7 @@ def generate(profile, source, style, custom, language, root):
         json.dumps({"model": profile["model"], "prompt": prompt, "n": 1}).encode(),
         headers,
     )
-    opener = urllib.request.build_opener(NoRedirect)
+    opener = urllib.request.build_opener(NoRedirect, *control.handlers())
     try:
         with opener.open(req, timeout=240) as response:
             item = json.loads(response.read(30 * 1024 * 1024))["data"][0]
@@ -97,6 +100,7 @@ def generate(profile, source, style, custom, language, root):
                 )
             ):
                 raise ValueError("Expected a public HTTPS image URL")
+            control.check()
             with opener.open(link, timeout=60) as response:
                 raw = response.read(LIMIT + 1)
             if len(raw) > LIMIT:
@@ -106,6 +110,7 @@ def generate(profile, source, style, custom, language, root):
         raise ValueError(f"Image API HTTP {exc.code}") from None
     except (IndexError, KeyError, TypeError, json.JSONDecodeError, AttributeError):
         raise ValueError("Expected data[0].b64_json or data[0].url") from None
+    control.check()
     root.mkdir(parents=True, exist_ok=True)
     path = root / f"Infographic_{uuid4().hex[:12]}.{fmt}"
     with path.open("xb") as out:

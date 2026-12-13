@@ -45,7 +45,9 @@ export function appearance(cfg, save) {
   const range = (label, id, value, max) =>
     field(
       tr(label),
-      '<output id="' + id + 'Out"></output><input type="range" min="0" max="' +
+      '<output id="' +
+        id +
+        'Out"></output><input type="range" min="0" max="' +
         max +
         '" id="' +
         id +
@@ -130,7 +132,56 @@ export function appearance(cfg, save) {
   preview();
 }
 export function vision(w) {
-  return `<div class="row wrap vision">${field(tr("选择图片或粘贴截图"), upload)}${w.image ? '<img src="' + esc(w.image) + '">' : ""}<small>${tr("需使用支持识图的模型")}</small></div>`;
+  return `<div class="row wrap vision">${field(tr("选择图片或粘贴截图"), upload)}
+ ${w.image ? '<img src="' + esc(w.image) + '">' : ""}
+ <div><label class="toggle"><input id="compress" type="checkbox" ${w.compress ? "checked" : ""}>${tr("压缩发送（最长边 2048 px）")}</label>
+ <small id="imageInfo">${tr("默认原图，适合代码截图")}</small></div></div>`;
+}
+export function bindQuality(w, save) {
+  const img = $(".vision img"),
+    box = $("#compress"),
+    info = $("#imageInfo");
+  function update() {
+    w.compress = box.checked;
+    if (!img?.naturalWidth) return;
+    const scale = w.compress
+      ? Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight))
+      : 1;
+    const width = Math.max(1, Math.round(img.naturalWidth * scale)),
+      height = Math.max(1, Math.round(img.naturalHeight * scale));
+    info.textContent =
+      (w.compress ? tr("压缩图") : tr("原图")) +
+      " · " +
+      width +
+      " × " +
+      height +
+      " px";
+  }
+  box.onchange = () => {
+    update();
+    save(w);
+  };
+  if (img) {
+    img.onload = update;
+    update();
+  }
+}
+export function prepareImage(w) {
+  if (!w.compress) return;
+  const img = $(".vision img");
+  if (!img?.naturalWidth) throw Error(tr("图片正在载入，请稍候"));
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(
+    1,
+    2048 / Math.max(img.naturalWidth, img.naturalHeight),
+  );
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  w.image = canvas.toDataURL("image/jpeg", 0.89);
 }
 export function illustrate(cfg, w, t, notify) {
   if (!cfg.image_api?.model)
@@ -176,20 +227,23 @@ export function illustrate(cfg, w, t, notify) {
           : source === "last"
             ? t.messages.at(-1).content
             : t.messages.map((m) => m.content).join("\n\n");
+      w.stop = false;
+      w.request = crypto.randomUUID();
       w.running = true;
       t.pending = "生图";
       t.start = Date.now();
       t.profile = cfg.image_api.model;
       t.position = null;
       notify(w);
-      api("illustrate", text, style, custom)
+      api("illustrate", text, style, custom, w.request)
         .then((r) => {
           t.graphic = r;
           toast(tr("已保存 · ") + r.name);
         })
-        .catch((err) => toast(err.message))
+        .catch((err) => toast(w.stop ? tr("已中止") : err.message))
         .finally(() => {
           t.pending = "";
+          w.request = null;
           w.running = false;
           notify(w);
         });
@@ -205,7 +259,15 @@ export function persist(w) {
   const state = JSON.stringify(w, function (k, v) {
     if (k === "image" && this !== w) return undefined;
     if (
-      ["partial", "pending", "error", "running", "graphic", "stop"].includes(k)
+      [
+        "request",
+        "partial",
+        "pending",
+        "error",
+        "running",
+        "graphic",
+        "stop",
+      ].includes(k)
     )
       return undefined;
     return v;

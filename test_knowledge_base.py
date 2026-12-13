@@ -177,6 +177,73 @@ class DesktopTests(unittest.TestCase):
                 {"image_api": {"base_url": "https://other.example", "model": "x"}}
             )
 
+    def test_responses_vision(self):
+        mock = Mock(
+            return_value=Response(
+                '{"output":[{"content":[{"type":"output_text","text":"ok"}]}]}'
+            )
+        )
+        result = chat.generate(
+            {**ModelTests.profile, "vision_responses": True},
+            [
+                {
+                    "role": "user",
+                    "content": [
+                        {"text": "look"},
+                        {"image_url": {"url": "data:image/png;base64,AA=="}},
+                    ],
+                }
+            ],
+            Mock(),
+            mock,
+        )
+        self.assertEqual(result["answer"], "ok")
+        req = mock.call_args.args[0]
+        self.assertTrue(req.full_url.endswith("/v1/responses"))
+        self.assertEqual(
+            json.loads(req.data)["input"][0]["content"][1]["type"], "input_image"
+        )
+
+    def test_cancel_during_wait(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        entered = threading.Event()
+        release = threading.Event()
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                entered.set()
+                release.wait(5)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        self.addCleanup(release.set)
+        self.api._cfg["api_profiles"]["默认接口"]["base_url"] = (
+            f"http://127.0.0.1:{server.server_port}"
+        )
+        results = []
+        worker = threading.Thread(
+            target=lambda: results.append(
+                self.api.ask(
+                    "slow",
+                    "默认接口",
+                    {"mode": "keyword", "length": "medium"},
+                    self.messages,
+                    "提问",
+                )
+            )
+        )
+        worker.start()
+        self.assertTrue(entered.wait(3))
+        self.api.cancel("slow")
+        worker.join(2)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(results[0]["error"], "已中止")
+        self.assertEqual(self.api.statistics()[0]["status"], "已中止")
+
     def test_config_roundtrip(self):
         config = self.api.config()
         self.assertNotIn("private-data", str(config))

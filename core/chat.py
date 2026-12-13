@@ -9,8 +9,19 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
+from .transport import Control
+
 
 def response_text_from_payload(payload: dict) -> str:
+    if payload.get("output"):
+        text = "".join(
+            p.get("text", "")
+            for m in payload["output"]
+            for p in m.get("content", [])
+            if p.get("type") == "output_text"
+        )
+        if text:
+            return text.strip()
     choices = payload.get("choices") or []
     if choices:
         message = choices[0].get("message") or {}
@@ -227,7 +238,10 @@ def read_answer(response, progress):
     return text.strip(), usage
 
 
-def generate(profile, messages, progress, open_url=None):
+def generate(profile, messages, progress, open_url=None, control=None):
+    managed = control is not None
+    control = control or Control()
+    vision = any(isinstance(m.get("content"), list) for m in messages)
     url = endpoint(profile["base_url"])
     key = profile["api_key"].strip()
     if not key and urlsplit(url).hostname not in ("localhost", "127.0.0.1", "::1"):
@@ -240,14 +254,42 @@ def generate(profile, messages, progress, open_url=None):
         "messages": messages,
         "stream": profile.get("stream", False),
     }
-    open_url = open_url or urllib.request.build_opener(NoRedirect).open
-    for attempt in range(1, 4):
+    if vision and profile.get("vision_responses"):
+        url = (
+            url.removesuffix("/chat/completions").removesuffix("/responses")
+            + "/responses"
+        )
+        inputs = []
+        for message in messages:
+            content = message["content"]
+            if isinstance(content, list):
+                content = [
+                    {"type": "input_text", "text": content[0]["text"]},
+                    {
+                        "type": "input_image",
+                        "image_url": content[1]["image_url"]["url"],
+                    },
+                ]
+            inputs.append({"role": message["role"], "content": content})
+        body = {
+            "model": profile["model"],
+            "input": inputs,
+            "store": False,
+            "stream": False,
+        }
+    open_url = (
+        open_url or urllib.request.build_opener(NoRedirect, *control.handlers()).open
+    )
+    attempts = 1 if vision else 3
+    for attempt in range(1, attempts + 1):
+        control.check()
         try:
             req = urllib.request.Request(
                 url, json.dumps(body, ensure_ascii=False).encode(), headers
             )
-            with open_url(req, timeout=120) as response:
+            with open_url(req, timeout=300 if vision else 120) as response:
                 answer, usage = read_answer(response, progress)
+            control.check()
             if not answer:
                 raise ValueError("未收到正文，请核对模型和接口格式")
             return {
@@ -271,12 +313,20 @@ def generate(profile, messages, progress, open_url=None):
                     http.client.HTTPException,
                 ):
                     detail = "检查地址、密钥、模型权限和额度"
-            if exc.code not in (408, 429, 500, 502, 503, 504) or attempt == 3:
+            if exc.code not in (408, 429, 500, 502, 503, 504) or attempt == attempts:
                 raise ValueError(f"HTTP {exc.code} · {detail}") from None
         except (OSError, http.client.HTTPException) as exc:
-            if attempt == 3:
+            control.check()
+            if vision:
+                raise ValueError(
+                    f"识图连接中断或超时（{type(exc).__name__}），未自动重试。请检查中转接口的图片输入支持和超时设置。"
+                ) from None
+            if attempt == attempts:
                 raise ValueError(
                     f"接口超时或连接中断（{type(exc).__name__}），共尝试 3 次"
                 ) from None
         progress("")
-        time.sleep(1.2 * attempt)
+        if managed:
+            control.event.wait(1.2 * attempt)
+        else:
+            time.sleep(1.2 * attempt)

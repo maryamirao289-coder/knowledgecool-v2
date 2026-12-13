@@ -1,4 +1,17 @@
 const en = {
+  "压缩发送（最长边 2048 px）": "Compress (max 2048 px)",
+  "默认原图，适合代码截图": "Original by default, ideal for code",
+  压缩图: "Compressed",
+  原图: "Original",
+  "图片正在载入，请稍候": "Loading image…",
+  "识图使用 Responses API（非流式）":
+    "Use Responses API for vision (non-streaming)",
+  中止回答: "Stop",
+  正在中止: "Stopping…",
+  已中止: "Stopped",
+  识图追问: "Vision follow-up",
+  原接口已删除请手动选择模型: "Select a model",
+  "原接口已删除，请手动选择模型": "Profile removed. Select a model",
   透明度: "Transparency",
   模糊: "Blur",
   图片适配: "Image fit",

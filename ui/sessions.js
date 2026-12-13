@@ -78,6 +78,7 @@ export async function execute(
     for (const t of items) {
       if (w.stop) break;
       const uid = crypto.randomUUID();
+      w.request = uid;
       const kind = summary
         ? "AI总结"
         : t.messages.length
@@ -132,6 +133,8 @@ export async function execute(
           messages,
           kind,
         );
+        w.request = null;
+        if (w.stop) throw Error("已中止");
         if (r.error) throw Error(r.error);
         t.usage += r.usage.total;
         t.estimate ||= r.usage.estimated;
@@ -167,9 +170,10 @@ export async function execute(
         }
         if (r.warning) toast(r.warning);
       } catch (e) {
-        t.error = e.message;
+        t.error = w.stop ? "已中止" : e.message;
         t.retryKind = kind;
       } finally {
+        w.request = null;
         finished = true;
         clearInterval(interval);
         t.pending = "";

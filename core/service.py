@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from . import chat, media
 from .storage import PROVIDER_PRESETS, Library, read_json, settings, write_json
+from .transport import Cancelled, Control
 
 
 class Desktop:
@@ -23,7 +24,8 @@ class Desktop:
         self._lock = threading.RLock()
         self._files = threading.RLock()
         self._partial = {}
-        self._active = set()
+        self._active = {}
+        self._early = set()
 
     def _busy(self):
         return bool(self._active)
@@ -45,6 +47,7 @@ class Desktop:
             for key in (
                 "theme",
                 "language",
+                "manual_model",
                 "background",
                 "selected_api_profile",
                 "mode_model_bindings",
@@ -150,13 +153,28 @@ class Desktop:
             else:
                 self._background.unlink(missing_ok=True)
 
-    def illustrate(self, source, style, custom):
-        uid = str(uuid4())
+    def cancel(self, uid):
+        with self._lock:
+            if uid in self._active:
+                self._active[uid].cancel()
+            elif len(self._early) < 100:
+                self._early.add(uid)
+
+    def _begin(self, uid):
+        control = Control()
+        self._active[uid] = control
+        if uid in self._early:
+            self._early.remove(uid)
+            control.cancel()
+        return control
+
+    def illustrate(self, source, style, custom, uid=None):
+        uid = uid or str(uuid4())
         with self._lock:
             profile = self._cfg.get("image_api")
             if not profile:
                 raise ValueError("请先配置生图接口")
-            self._active.add(uid)
+            control = self._begin(uid)
         try:
             return media.generate(
                 profile,
@@ -165,9 +183,14 @@ class Desktop:
                 custom,
                 self._cfg.get("language"),
                 self._library.root,
+                control,
             )
+        except OSError:
+            control.check()
+            raise
         finally:
-            self._active.discard(uid)
+            with self._lock:
+                self._active.pop(uid, None)
 
     def statistics(self):
         with self._lock:
@@ -179,7 +202,7 @@ class Desktop:
     def ask(self, uid, name, options, messages, kind):
         with self._lock:
             profile = dict(self._cfg["api_profiles"][name])
-            self._active.add(uid)
+            control = self._begin(uid)
         started = time.monotonic()
         row = {
             "id": uid,
@@ -193,6 +216,9 @@ class Desktop:
         }
         result = {}
         try:
+            control.check()
+            if options.get("mode") == "vision" and kind != "AI总结":
+                row["kind"] = "识图" + kind
             original = messages
             messages = [{"role": m["role"], "content": m["content"]} for m in original]
             if kind == "AI总结":
@@ -214,7 +240,10 @@ class Desktop:
                     + "\nRespond in English throughout, including headings."
                 )
             result = chat.generate(
-                profile, payload, lambda text: self._partial.update({uid: text})
+                profile,
+                payload,
+                lambda text: self._partial.update({uid: text}),
+                control=control,
             )
             row.update(
                 status="成功", usage=result["usage"], attempts=result["attempts"]
@@ -228,12 +257,30 @@ class Desktop:
             OSError,
             RuntimeError,
         ) as exc:
-            result = {"error": str(exc)}
+            if control.event.is_set():
+                row["status"] = "已中止"
+                result = {"error": str(Cancelled())}
+            else:
+                reason = str(exc)
+                if row["kind"].startswith("识图"):
+                    if "413" in reason:
+                        reason = "图片超过接口大小限制，请裁剪后再试。" + reason
+                    elif "HTTP 4" in reason:
+                        reason = (
+                            "识图请求被拒绝，请核对中转站的多模态支持、模型权限和图片格式。"
+                            + reason
+                        )
+                    row["failure"] = (
+                        reason.split("HTTP ")[-1][:3]
+                        if "HTTP " in reason
+                        else type(exc).__name__
+                    )
+                result = {"error": reason}
         finally:
             row["seconds"] = round(time.monotonic() - started, 2)
             with self._lock:
                 self._partial.pop(uid, None)
-                self._active.discard(uid)
+                self._active.pop(uid, None)
                 try:
                     rows = read_json(self._metrics, [])
                     rows.append(row)
