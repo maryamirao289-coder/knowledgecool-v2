@@ -41,6 +41,17 @@ try {
     window.pywebview = {
       api: {
         config: () => cfg,
+        pins: () => JSON.parse(localStorage.getItem("pins") || "[]"),
+        pin: (id, state) =>
+          localStorage.setItem("pins", JSON.stringify(state ? [state] : [])),
+        wallpaper: (data) => {
+          if (data !== null) localStorage.setItem("bg", data);
+          return localStorage.getItem("bg");
+        },
+        illustrate: async (...args) => {
+          window.pic = args;
+          return { name: "image.png", image: localStorage.getItem("bg") };
+        },
         configure: (d) => Object.assign(cfg, d),
         documents: () => ({
           files: [
@@ -148,10 +159,30 @@ try {
   await click("home");
   assert.equal(await page.inputValue("#draft"), "测试草稿");
   await click("theme");
+  assert.equal(await page.locator("#appearance option").count(), 4);
+  await page.selectOption("#appearance", "深色");
+  await page.fill("#transparency", "82");
+  await page.fill("#blur", "9");
+  await page.selectOption("#fit", "contain");
+  await page.setInputFiles("#upload", ".qa/home.png");
+  await page.click("dialog .primary");
+  await page.waitForSelector("dialog", { state: "hidden" });
+  await click("theme");
+  assert.equal(await page.inputValue("#transparency"), "82");
+  assert.equal(await page.inputValue("#blur"), "9");
+  await page.fill("#blur", "1");
+  await page.click("#back");
+  await page.waitForFunction(
+    () => document.body.style.getPropertyValue("--blur") === "9px",
+  );
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.body,"::before").backdropFilter),"blur(9px)")
   await page.setViewportSize({ width: 890, height: 620 });
   await shot("small");
   await click("settings");
   await shot("settings");
+  await page.click("dialog summary");
+  await page.fill("#imgBase", "https://images.example.org/v1");
+  await page.fill("#imgModel", "demo");
   await page.click("dialog .primary");
   await page.waitForSelector("dialog", { state: "hidden" });
   await page.check("#batch");
@@ -166,6 +197,43 @@ try {
   await click("send");
   await page.waitForFunction(() => window.calls.length === 7);
   assert.equal(await page.evaluate(() => calls.at(-1)[3][0].content), "LED");
+  await page.waitForFunction(() => !document.querySelector("#follow").disabled);
+  await click("new");
+  await page.selectOption("#language", "en");
+  await page.waitForSelector("html[lang=en]");
+  await page.setViewportSize({ width: 1320, height: 860 });
+  await page.waitForSelector("#toast.show", { state: "hidden" });
+  await shot("english");
+  assert.equal(await page.locator("[data-act=settings]").count(), 1);
+  await page.click("[data-val=vision]");
+  await page.setInputFiles("#upload", ".qa/home.png");
+  await page.waitForSelector(".vision img");
+  await page.fill("#draft", "Describe this");
+  await click("send");
+  await page.waitForSelector(".answerMeta");
+  assert.ok(
+    await page.evaluate(() =>
+      calls.at(-1)[3][0].image.startsWith("data:image/png"),
+    ),
+  );
+  await click("illustrate");
+  assert.equal(await page.locator("#design option").count(), 4);
+  await page.selectOption("#design", "custom");
+  await page.fill("#instructions", "pastel");
+  await page.click("dialog .primary");
+  await page.waitForSelector(".graphic");
+  assert.equal(await page.evaluate(() => pic[2]), "pastel");
+  await click("pin");
+  await page.click("dialog .primary");
+  await page.waitForSelector(".pinned");
+  await page.reload();
+  await page.waitForSelector(".answerMeta");
+  assert.equal(await page.locator(".question").innerText(), "Describe this");
+  await click("pin");
+  await page.click("dialog .danger");
+  await page.waitForSelector(".pinned", { state: "hidden" });
+  await page.reload();
+  await page.waitForSelector("#draft");
   assert.deepEqual(errors, []);
   console.log("Desktop interaction checks passed");
 } finally {

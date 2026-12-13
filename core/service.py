@@ -5,13 +5,16 @@ import threading
 import time
 from copy import deepcopy
 from datetime import datetime
+from uuid import UUID, uuid4
 
-from . import chat
+from . import chat, media
 from .storage import PROVIDER_PRESETS, Library, read_json, settings, write_json
 
 
 class Desktop:
     def __init__(self, data, choose_folder):
+        self._pins = data / "pinned"
+        self._background = data / "wallpaper.json"
         self._choose = choose_folder
         self._config = data / "config.json"
         self._metrics = data / "usage_stats.json"
@@ -29,6 +32,8 @@ class Desktop:
         with self._lock:
             cfg = deepcopy(self._cfg)
             cfg.pop("api_key", None)
+            image = cfg.setdefault("image_api", {})
+            image["has_key"] = bool(cfg["image_api"].pop("api_key", ""))
             for p in cfg["api_profiles"].values():
                 p["has_key"] = bool(p.pop("api_key", ""))
             return dict(cfg, presets=PROVIDER_PRESETS)
@@ -39,6 +44,8 @@ class Desktop:
             cfg = deepcopy(self._cfg)
             for key in (
                 "theme",
+                "language",
+                "background",
                 "selected_api_profile",
                 "mode_model_bindings",
                 "custom_prompts",
@@ -46,6 +53,20 @@ class Desktop:
             ):
                 if key in changes:
                     cfg[key] = changes[key]
+            if "image_api" in changes:
+                p = changes["image_api"]
+                old = cfg.get("image_api", {})
+                if p.get("base_url") or p.get("model"):
+                    media.image_url(p["base_url"])
+                    if not p["model"].strip():
+                        raise ValueError("Image model required")
+                    if "api_key" not in p:
+                        if old.get("api_key") and old.get("base_url") != p["base_url"]:
+                            raise ValueError("地址已改变，请重新填写该接口的密钥")
+                        p["api_key"] = old.get("api_key", "")
+                    cfg["image_api"] = p
+                else:
+                    cfg.pop("image_api", None)
             if "api_profiles" in changes:
                 for name, p in changes["api_profiles"].items():
                     old = cfg["api_profiles"].get(p.pop("original", name), {})
@@ -65,6 +86,10 @@ class Desktop:
             cfg.update({k: selected[k] for k in ("model", "base_url", "api_key")})
             write_json(self._config, cfg)
             self._cfg = cfg
+            if "language" in changes and hasattr(self, "_set_title"):
+                self._set_title(
+                    "Knowledge" if changes["language"] == "en" else "知识库"
+                )
             return self.config()
 
     def directory(self, choose):
@@ -96,7 +121,53 @@ class Desktop:
 
     def export(self, messages, mode, fmt, handle):
         with self._files:
-            return self._library.export(messages, mode, fmt, handle)
+            return self._library.export(
+                messages, mode, fmt, handle, self._cfg.get("language")
+            )
+
+    def pins(self):
+        return [
+            read_json(p, {})
+            for p in sorted(
+                self._pins.glob("*.json"), key=lambda p: -p.stat().st_mtime_ns
+            )
+        ]
+
+    def pin(self, uid, state):
+        path = self._pins / (str(UUID(uid)) + ".json")
+        with self._files:
+            if state is None:
+                path.unlink(missing_ok=True)
+            else:
+                write_json(path, state)
+
+    def wallpaper(self, data):
+        with self._files:
+            if data is None:
+                return read_json(self._background, {}).get("image", "")
+            if data:
+                write_json(self._background, {"image": media.validate(data)})
+            else:
+                self._background.unlink(missing_ok=True)
+
+    def illustrate(self, source, style, custom):
+        uid = str(uuid4())
+        with self._lock:
+            profile = self._cfg.get("image_api")
+            if not profile:
+                raise ValueError("请先配置生图接口")
+            self._active.add(uid)
+        try:
+            return media.generate(
+                profile,
+                source,
+                style,
+                custom,
+                self._cfg.get("language"),
+                self._library.root,
+            )
+        finally:
+            self._active.discard(uid)
 
     def statistics(self):
         with self._lock:
@@ -122,14 +193,26 @@ class Desktop:
         }
         result = {}
         try:
-            messages = [{"role": m["role"], "content": m["content"]} for m in messages]
+            original = messages
+            messages = [{"role": m["role"], "content": m["content"]} for m in original]
             if kind == "AI总结":
                 payload = chat.summarize(messages)
             else:
+                if options["mode"] == "vision":
+                    photo = media.validate(original[0]["image"])
+                    messages[0]["content"] = [
+                        {"type": "text", "text": messages[0]["content"]},
+                        {"type": "image_url", "image_url": {"url": photo}},
+                    ]
                 payload = [
                     {"role": "system", "content": chat.system_prompt(**options)},
                     *messages,
                 ]
+            if self._cfg.get("language") == "en":
+                payload[0]["content"] = (
+                    payload[0]["content"].replace("中文", "英文")
+                    + "\nRespond in English throughout, including headings."
+                )
             result = chat.generate(
                 profile, payload, lambda text: self._partial.update({uid: text})
             )

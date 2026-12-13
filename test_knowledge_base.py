@@ -108,6 +108,75 @@ class DesktopTests(unittest.TestCase):
             {"role": "assistant", "content": "答案", "seconds": 5},
         ]
 
+    def test_pins_wallpaper_and_model_labels(self):
+        uid = "64adfd71-bf3e-41dc-9386-23142f285265"
+        self.api.pin(uid, {"uid": uid, "draft": "test"})
+        again = Desktop(self.root, lambda: None)
+        self.assertEqual(again.pins()[0]["draft"], "test")
+        again.pin(uid, None)
+        self.assertEqual(self.api.pins(), [])
+        with self.assertRaises(ValueError):
+            again.pin("../bad", {})
+        self.api.wallpaper("data:image/png;base64,iVBORw0KGgo=")
+        self.assertTrue(again.wallpaper(None))
+        again.wallpaper("")
+        self.assertFalse(self.api.wallpaper(None))
+        self.messages[1]["model"] = "model-a"
+        for mode in ("summary", "full", "latest"):
+            key = self.api.export(self.messages, mode, "md", "")
+            self.assertIn("模型 · model-a", self.api.read(key))
+
+    def test_vision_and_english(self):
+        self.api.configure({"language": "en"})
+        self.messages[0]["image"] = "data:image/png;base64,iVBORw0KGgo="
+        with patch(
+            "core.chat.generate",
+            return_value={"answer": "ok", "usage": {}, "attempts": 1},
+        ) as generate:
+            self.api.ask(
+                "test",
+                "默认接口",
+                {"mode": "vision", "length": "short"},
+                self.messages,
+                "提问",
+            )
+        payload = generate.call_args.args[1]
+        self.assertIn("English", payload[0]["content"])
+        self.assertEqual(
+            payload[1]["content"][1]["image_url"]["url"], self.messages[0]["image"]
+        )
+        self.assertNotIn("base64", str(self.api.statistics()))
+
+    def test_image_api_isolated(self):
+        api = {
+            "base_url": "https://images.example.com/v1",
+            "model": "image-test",
+            "api_key": "image-secret",
+        }
+        cfg = self.api.configure({"image_api": api})
+        self.assertNotIn("image-secret", str(cfg))
+        with patch("core.media.urllib.request.build_opener") as factory:
+            for style in ("diagram", "poster", "sketch", "custom"):
+                opener = factory.return_value
+                opener.open.return_value = Response(
+                    '{"data":[{"b64_json":"iVBORw0KGgo="}]}'
+                )
+                item = self.api.illustrate("source", style, "custom-art")
+                request = opener.open.call_args.args[0]
+                self.assertEqual(
+                    request.full_url, "https://images.example.com/v1/images/generations"
+                )
+                self.assertEqual(
+                    request.headers["Authorization"], "Bearer image-secret"
+                )
+                self.assertTrue((self.docs / item["name"]).exists())
+                self.assertIn("source", json.loads(request.data)["prompt"])
+        self.assertIn("custom-art", json.loads(request.data)["prompt"])
+        with self.assertRaises(ValueError):
+            self.api.configure(
+                {"image_api": {"base_url": "https://other.example", "model": "x"}}
+            )
+
     def test_config_roundtrip(self):
         config = self.api.config()
         self.assertNotIn("private-data", str(config))

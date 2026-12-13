@@ -1,10 +1,14 @@
+import { tr, english } from "./lang";
 import {
   createIcons,
   BookOpen,
   Layers,
   Plus,
   Library,
-  SlidersHorizontal,
+  Pin,
+  Palette,
+  Image,
+  Languages,
   Settings,
   Sparkles,
   AlignLeft,
@@ -47,7 +51,10 @@ const symbols = {
   Layers,
   Plus,
   Library,
-  SlidersHorizontal,
+  Pin,
+  Palette,
+  Image,
+  Languages,
   Settings,
   Sparkles,
   AlignLeft,
@@ -123,7 +130,7 @@ export function button(
     "</button>"
   );
 }
-export function options(obj, value) {
+export function options(obj, value, id) {
   return Object.entries(obj)
     .map(
       ([key, label]) =>
@@ -132,7 +139,11 @@ export function options(obj, value) {
         '" ' +
         (key === value ? "selected" : "") +
         ">" +
-        esc(label) +
+        esc(
+          ["appearance", "provider", "model", "profile"].includes(id)
+            ? tr(label)
+            : label,
+        ) +
         "</option>",
     )
     .join("");
@@ -142,22 +153,22 @@ let timer;
 export function toast(text) {
   clearTimeout(timer);
   const t = $("#toast");
-  t.innerText = text;
+  t.innerText = tr(text);
   t.classList.add("show");
   timer = setTimeout(() => t.classList.remove("show"), 3500);
 }
 export const api = (name, ...args) => window.pywebview.api[name](...args);
 export const num = (n) => Number(n || 0).toLocaleString("en-US");
 export const date = (t) =>
-  new Date(t * 1000).toLocaleDateString("zh-CN", {
+  new Date(t * 1000).toLocaleDateString(document.documentElement.lang, {
     month: "short",
     day: "numeric",
   });
 export const copy = async (text) => {
   await navigator.clipboard.writeText(text);
-  toast("已复制");
+  toast(tr("已复制"));
 };
-export function modal(title, body, save, confirm = "保存", danger = false) {
+export function modal(title, body, save, confirm = tr("保存"), danger = false) {
   const d = $("dialog");
   if (d.open) d.close();
   d.innerHTML =
@@ -167,12 +178,15 @@ export function modal(title, body, save, confirm = "保存", danger = false) {
     i("x") +
     '</button></div><div class="fields">' +
     body +
-    '</div><div class="error" id="dialog-error"></div><footer><button type="button" id="back">取消</button><button class="' +
+    `</div><div class="error" id="dialog-error"></div><footer><button type="button" id="back">${tr("取消")}</button><button class="` +
     (danger ? "danger" : "primary") +
     '">' +
     esc(confirm) +
     "</button></footer></form>";
   d.showModal();
+  d.onclose = () => {
+    if (!d.open) d.replaceChildren();
+  };
   $("#cancel").onclick = $("#back").onclick = () => d.close();
   d.querySelector("form").onsubmit = async (e) => {
     e.preventDefault();
@@ -182,7 +196,7 @@ export function modal(title, body, save, confirm = "保存", danger = false) {
       await save();
       d.close();
     } catch (err) {
-      $("#dialog-error").innerText = err.message;
+      $("#dialog-error").innerText = tr(err.message);
     } finally {
       if (b) b.disabled = false;
     }
@@ -202,4 +216,4 @@ export const input = (id, v = "", hint = "", type = "text") =>
   esc(hint) +
   '">';
 export const select = (id, obj, v) =>
-  '<select id="' + id + '">' + options(obj, v) + "</select>";
+  '<select id="' + id + '">' + options(obj, v, id) + "</select>";

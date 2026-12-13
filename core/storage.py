@@ -249,7 +249,9 @@ class Library:
         write_json(self.metadata, docs)
         return self.key(path)
 
-    def export(self, messages, mode, fmt, handle=""):
+    def export(self, messages, mode, fmt, handle="", language=None):
+        english = language == "en"
+        attribution = "Model" if english else "模型"
         title = messages[0]["content"].strip()
         markdown = fmt == "md"
         heading = ("# " if markdown else "") + " ".join(title.splitlines())
@@ -257,6 +259,10 @@ class Library:
             parts = [heading]
             for i, m in enumerate(messages):
                 label = ("问题 " if i % 2 == 0 else "回答 ") + str(i // 2 + 1)
+                if english:
+                    label = ("Question " if i % 2 == 0 else "Answer ") + str(i // 2 + 1)
+                if m.get("model"):
+                    label += f" · {attribution} · {m['model']}"
                 parts += [
                     (
                         ("## " if i % 2 == 0 else "### ") + label
@@ -270,6 +276,8 @@ class Library:
             text = messages[-1]["content"]
             if not text.lstrip().startswith("# "):
                 text = heading + "\n\n" + text
+            if messages[-1].get("model"):
+                text += f"\n\n{attribution} · {messages[-1]['model']}"
         self.root.mkdir(parents=True, exist_ok=True)
         suffix = ".md" if markdown else ".txt"
         path, stamp = self.handles.get(handle, (None, None))
@@ -285,7 +293,11 @@ class Library:
         else:
             stem = (
                 (safe_title(title) or "知识库")
-                + ("_综合总结" if mode == "summary" else "")
+                + (
+                    ("_Summary" if english else "_综合总结")
+                    if mode == "summary"
+                    else ""
+                )
                 + "_"
                 + now_stamp()
             )

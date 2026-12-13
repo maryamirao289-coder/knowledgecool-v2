@@ -1,3 +1,4 @@
+import { tr, english } from "./lang";
 import {
   api,
   $,
@@ -13,36 +14,45 @@ import {
   num,
   field,
 } from "./view";
-export function settings(cfg, save, folder) {
+export function settings(cfg, save) {
   const profiles = structuredClone(cfg.api_profiles);
   const bindings = { ...cfg.mode_model_bindings };
   const keys = {
-    keyword: "关键词",
-    description: "描述问题",
-    custom: "自定义",
-    detailed: "详细优先",
+    keyword: tr("关键词"),
+    description: tr("描述问题"),
+    vision: tr("识图"),
+    custom: tr("自定义"),
+    detailed: tr("详细优先"),
   };
   let name = cfg.selected_api_profile;
-  const themes = ["浅色", "深色", "海蓝", "森林"];
+  const img = cfg.image_api || {};
   const vars = Object.keys(profiles);
   for (const k of vars) profiles[k].original = k;
   modal(
-    "模型与偏好设置",
-    `<div class="row"><div class="grow" id="selector"></div><button id="add" type="button">${i("plus")}新建接口</button><button id="remove" type="button" class="red">删除</button></div>
+    tr("模型管理"),
+    `<div class="row"><div class="grow" id="selector"></div><button id="add" type="button">${i("plus")}${tr("新建接口")}</button><button id="remove" type="button" class="red">${tr("删除")}</button></div>
  <div id="editor"></div>
- <h4>默认模型 <small>详细回答绑定优先于提问模式</small></h4><div id="bind" class="grid"></div>
- <div class="grid">${field("外观主题", select("appearance", identity(themes), cfg.theme))}${field("文档保存位置", `<button type="button" id="choose" title="${esc(cfg.output_dir)}"><span class="truncate">${esc(cfg.output_dir)}</span>${i("folder-open")}</button>`)}</div>`,
+ <h4>${tr("默认模型")} <small>${tr("详细回答绑定优先于提问模式")}</small></h4><div id="bind" class="grid"></div>
+ <details><summary>${tr("独立生图接口")}</summary><small>POST /images/generations</small>
+ <div class="grid">${field(tr("API 地址"), input("imgBase", img.base_url, "https://api.example.com/v1"))}${field(tr("生图模型"), input("imgModel", img.model))}</div>
+ ${field("API Key", input("imgKey", "", img.has_key ? tr("已保存，留空保留原密钥") : "", "password"))}<label><input type="checkbox" id="imgClear"> ${tr("清除已存密钥")}</label></details>`,
     async () => {
       commit();
       await save({
-        theme: $("#appearance").value,
+        image_api: {
+          base_url: $("#imgBase").value.trim(),
+          model: $("#imgModel").value.trim(),
+          ...($("#imgKey").value || $("#imgClear").checked
+            ? { api_key: $("#imgKey").value.trim() }
+            : {}),
+        },
         selected_api_profile: name,
         api_profiles: profiles,
         mode_model_bindings: bindings,
       });
-      toast("设置已保存");
+      toast(tr("设置已保存"));
     },
-    "保存全部设置",
+    tr("保存全部设置"),
   );
   function commit() {
     const next = $("#profileName").value.trim();
@@ -51,7 +61,7 @@ export function settings(cfg, save, folder) {
       next === "__proto__" ||
       (next !== name && Object.hasOwn(profiles, next))
     )
-      throw Error("请填写唯一的配置名称");
+      throw Error(tr("请填写唯一的配置名称"));
     const p = profiles[name];
     p.base_url = $("#base").value.trim().replace(/\/+$/, "");
     p.model = $("#modelName").value.trim();
@@ -76,18 +86,18 @@ export function settings(cfg, save, folder) {
       name,
     );
     $("#editor").innerHTML = `<div class="grid">
- ${field("配置名称", input("profileName", name))}${field("服务商预设", select("provider", providers, p.provider || "其他兼容接口"))}
- ${field("API 地址", input("base", p.base_url))}${field("模型名称", input("modelName", p.model))}</div>
+ ${field(tr("配置名称"), input("profileName", name))}${field(tr("服务商预设"), select("provider", providers, p.provider || "其他兼容接口"))}
+ ${field(tr("API 地址"), input("base", p.base_url))}${field(tr("模型名称"), input("modelName", p.model))}</div>
  <small class="endpoint"></small>
- ${field("API Key", input("secret", "", p.api_key || p.has_key ? "已保存，留空保留原密钥" : "本地接口可留空", "password"))}
- <div class="row wrap"><label><input id="stream" type="checkbox" ${p.stream ? "checked" : ""}> 流式显示</label><label><input id="clearKey" type="checkbox"> 清除已存密钥</label><small>密钥保存在本机配置中</small></div>`;
+ ${field("API Key", input("secret", "", p.api_key || p.has_key ? tr("已保存，留空保留原密钥") : tr("本地接口可留空"), "password"))}
+ <div class="row wrap"><label><input id="stream" type="checkbox" ${p.stream ? "checked" : ""}> ${tr("流式显示")}</label><label><input id="clearKey" type="checkbox"> ${tr("清除已存密钥")}</label><small>${tr("密钥保存在本机配置中")}</small></div>`;
     $("#bind").innerHTML = Object.entries(keys)
       .map(([k, label]) =>
         field(
           label,
           select(
             k,
-            { "": "跟随当前", ...identity(Object.keys(profiles)) },
+            { "": tr("跟随当前"), ...identity(Object.keys(profiles)) },
             bindings[k],
           ),
         ),
@@ -98,7 +108,7 @@ export function settings(cfg, save, folder) {
     $("#base").oninput = () => {
       let url = $("#base").value.trim().replace(/\/+$/, "");
       $(".endpoint").textContent =
-        "请求地址  " +
+        tr("请求地址  ") +
         url +
         (url.endsWith("/chat/completions") ? "" : "/chat/completions");
     };
@@ -128,7 +138,7 @@ export function settings(cfg, save, folder) {
       $("#dialog-error").textContent = err.message;
       return;
     }
-    name = "新接口";
+    name = tr("新接口");
     while (Object.hasOwn(profiles, name)) name += " +";
     profiles[name] = { ...cfg.presets.OpenAI, api_key: "", provider: "OpenAI" };
     show();
@@ -139,14 +149,11 @@ export function settings(cfg, save, folder) {
     name = Object.keys(profiles)[0];
     show();
   };
-  $("#choose").onclick = async () => {
-    await folder();
-    $("#choose span").innerText = (await api("config")).output_dir;
-  };
+
   show();
 }
 export async function consoleView(main, cfg, sessions) {
-  main.innerHTML = `<div class="dash"><div class="row"><h2>用量概览</h2><span class="grow"></span>${select("range", { all: "全部时间", 7: "近 7 天", 30: "近 30 天", 1: "今天" }, "all")}${b("settings", "settings", "管理模型", "primary")}</div>
+  main.innerHTML = `<div class="dash"><div class="row"><h2>${tr("用量概览")}</h2><span class="grow"></span>${select("range", { all: tr("全部时间"), 7: tr("近 7 天"), 30: tr("近 30 天"), 1: tr("今天") }, "all")}</div>
  <div id="metrics"></div></div>`;
   const panel = $("#metrics");
   let records = await api("statistics");
@@ -187,36 +194,36 @@ export async function consoleView(main, cfg, sessions) {
         : "—";
     const live = sessions.flatMap((w) => w.items.filter((t) => t.pending));
     panel.innerHTML = `<div class="stats">${[
-      ["layers", "请求总数", num(rows.length)],
-      ["zap", "总 Token", sum(rows, "total")],
-      ["activity", "成功率", rate(rows)],
-      ["clock-3", "平均耗时", avg(rows)],
+      ["layers", tr("请求总数"), num(rows.length)],
+      ["zap", tr("总 Token"), sum(rows, "total")],
+      ["activity", tr("成功率"), rate(rows)],
+      ["clock-3", tr("平均耗时"), avg(rows)],
     ]
       .map(
         ([icon, k, v]) =>
           `<div class="card"><div class="row">${i(icon)}${k}</div><strong>${v}</strong></div>`,
       )
       .join("")}</div>
- <div class="row live"><span class="dot"></span>${live.length ? live.map((t) => esc(t.profile) + " · " + t.pending + " · " + Math.round((Date.now() - t.start) / 1000) + " 秒").join(" / ") : "当前空闲"}</div>
- <h3>各模型用量</h3>
- <div class="card"><table><thead><tr>${["模型 / 接口", "请求", "成功率", "输入", "输出", "总 Token", "平均耗时"].map((k) => "<th>" + k + "</th>").join("")}</tr></thead>
+ <div class="row live"><span class="dot"></span>${live.length ? live.map((t) => esc(t.profile) + " · " + tr(t.pending) + " · " + Math.round((Date.now() - t.start) / 1000) + tr(" 秒")).join(" / ") : tr("当前空闲")}</div>
+ <h3>${tr("各模型用量")}</h3>
+ <div class="card"><table><thead><tr>${[tr("模型 / 接口"), tr("请求"), tr("成功率"), tr("输入"), tr("输出"), tr("总 Token"), tr("平均耗时")].map((k) => "<th>" + k + "</th>").join("")}</tr></thead>
  <tbody>${[...groups]
    .map(([k, list]) => {
      const [p, m] = JSON.parse(k);
      return `<tr><td>${esc(m)}<br><small>${esc(p)}</small></td><td>${list.length}</td><td>${rate(list)}</td><td>${sum(list, "prompt")}</td><td>${sum(list, "completion")}</td><td>${sum(list, "total")}</td><td>${avg(list)}</td></tr>`;
    })
    .join("")}</tbody></table></div>
- <p><small>≈ 代表本地估算。未返回的用量无法计入，计费请以服务商为准。</small></p>
- <h3>近期请求</h3><div class="card"><table><thead><tr><th>时间</th><th>模型</th><th>用途</th><th>结果</th><th>耗时</th><th>Token</th></tr></thead><tbody>${rows
+ <p><small>${tr("≈ 代表本地估算。未返回的用量无法计入，计费请以服务商为准。")}</small></p>
+ <h3>${tr("近期请求")}</h3><div class="card"><table><thead><tr><th>${tr("时间")}</th><th>${tr("模型")}</th><th>${tr("用途")}</th><th>${tr("结果")}</th><th>${tr("耗时")}</th><th>Token</th></tr></thead><tbody>${rows
    .slice(-100)
    .reverse()
    .map(
      (r) =>
-       `<tr><td>${esc(r.time.replace("T", " "))}</td><td>${esc(r.model)}</td><td>${esc(r.kind)}</td><td class="${r.status === "成功" ? "green" : "red"}">${esc(r.status)}</td><td>${r.seconds}s</td><td>${r.usage?.total ? sum([r], "total") : "—"}</td></tr>`,
+       `<tr><td>${esc(r.time.replace("T", " "))}</td><td>${esc(r.model)}</td><td>${esc(tr(r.kind))}</td><td class="${r.status === "成功" ? "green" : "red"}">${esc(tr(r.status))}</td><td>${r.seconds}s</td><td>${r.usage?.total ? sum([r], "total") : "—"}</td></tr>`,
    )
    .join(
      "",
-   )}</tbody></table>${rows.length ? "" : '<p class="empty">暂无请求记录</p>'}</div>`;
+   )}</tbody></table>${rows.length ? "" : `<p class="empty">${tr("暂无请求记录")}</p>`}</div>`;
     icons();
     return live.length;
   }

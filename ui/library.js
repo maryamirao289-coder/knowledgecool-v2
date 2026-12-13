@@ -1,3 +1,4 @@
+import { tr, english } from "./lang";
 import {
   api,
   $,
@@ -38,9 +39,9 @@ export async function library(main, cfg) {
     id = ++version;
   if (innerWidth <= 1120) s.toc = false;
   main.innerHTML = `<section class="catalog">
- <div class="row"><label class="search grow">${i("search")}${input("search", s.query, "标题、正文、标签  Ctrl K")}</label>${b("refresh", "refresh-cw", "", "icon", "刷新")}</div>
+ <div class="row"><label class="search grow">${i("search")}${input("search", s.query, tr("标题、正文、标签  Ctrl K"))}</label>${b("refresh", "refresh-cw", "", "icon", tr("刷新"))}</div>
  <div class="row filters"></div><div id="bulk" class="row"></div><div class="scroll grow" id="documents"></div>
- <footer class="row">${b("mkdir", "folder-plus", "新文件夹")}<span class="grow"></span>${b("folder", "folder-open", "切换目录")}</footer></section>
+ <footer class="row">${b("mkdir", "folder-plus", tr("新文件夹"))}<span class="grow"></span>${b("folder", "folder-open", english() ? "Folder" : "切换目录")}</footer></section>
  <section class="reader"></section>`;
   const catalog = $(".catalog"),
     reader = $(".reader");
@@ -67,9 +68,9 @@ export async function library(main, cfg) {
           ({ key, tags, mtime }) =>
             `<div class="entry row ${s.key === key ? "current" : ""}"><input type="checkbox" data-key="${esc(key)}" ${s.checked.has(key) ? "checked" : ""}><button class="grow" data-act="doc" data-val="${esc(key)}" title="${esc(key)}"><strong class="truncate">${esc(stem(key))}</strong><small class="truncate">${date(mtime)} · ${esc(tags.map((t) => "#" + t).join(" ") || key.split(".").pop().toUpperCase())}</small></button></div>`,
         )
-        .join("") || '<p class="empty">未找到文档</p>';
+        .join("") || `<p class="empty">${tr("未找到文档")}</p>`;
     $("#bulk").innerHTML =
-      `<small>${s.checked.size ? "已选 " + s.checked.size : shown.length + " 篇文档"}</small><div class="grow"></div>${b("all", "", s.checked.size ? "取消选择" : "全选")}${s.checked.size ? b("delete", "trash-2", "移至回收站", "red") : select("sort", { new: "最近更新", name: "按名称" }, s.sort)}`;
+      `<small>${s.checked.size ? tr("已选 ") + s.checked.size : shown.length + tr(" 篇文档")}</small><div class="grow"></div>${b("all", "", s.checked.size ? tr("取消选择") : tr("全选"))}${s.checked.size ? b("delete", "trash-2", tr("移至回收站"), "red") : select("sort", { new: tr("最近更新"), name: tr("按名称") }, s.sort)}`;
     icons();
   }
   async function refresh() {
@@ -83,10 +84,14 @@ export async function library(main, cfg) {
     $(".filters").innerHTML =
       select(
         "folderFilter",
-        { "": "全部文件夹", ...identity(data.folders) },
+        { "": tr("全部文件夹"), ...identity(data.folders) },
         s.folder,
       ) +
-      select("tagFilter", { "": "全部标签", ...identity([...tags]) }, s.tag);
+      select(
+        "tagFilter",
+        { "": tr("全部标签"), ...identity([...tags]) },
+        s.tag,
+      );
     list();
     await preview();
   }
@@ -96,11 +101,11 @@ export async function library(main, cfg) {
     if (!key) {
       s.focus = false;
       main.classList.remove("focus");
-      reader.innerHTML = `<div class="empty">${i("book-open")}<h2>从这里开始阅读</h2><p>选择其他筛选条件，或在工作台保存回答。</p><small>${esc(cfg.output_dir)}</small></div>`;
+      reader.innerHTML = `<div class="empty">${i("book-open")}<h2>${tr("从这里开始阅读")}</h2><p>${tr("选择其他筛选条件，或在工作台保存回答。")}</p><small>${esc(cfg.output_dir)}</small></div>`;
       icons();
       return;
     }
-    reader.innerHTML = '<p class="empty">正在打开文档…</p>';
+    reader.innerHTML = `<p class="empty">${tr("正在打开文档…")}</p>`;
     let source;
     try {
       source = await api("read", key);
@@ -109,16 +114,19 @@ export async function library(main, cfg) {
         s.focus = false;
         main.classList.remove("focus");
         reader.innerHTML =
-          '<div class="empty">无法打开文档 · ' + esc(err.message) + "</div>";
+          '<div class="empty">' +
+          tr("无法打开文档 · ") +
+          esc(err.message) +
+          "</div>";
       }
       return;
     }
     if (!current() || seq !== token) return;
     main.classList.toggle("focus", s.focus);
     const md = /\.md$/i.test(key);
-    reader.innerHTML = `<div class="row readerBar wrap">${b("focus", "panel-left", "", "icon", "切换文档列表")}<strong class="grow truncate" title="${esc(key)}">${esc(basename(key))}</strong>
- ${md ? b("raw", s.raw ? "eye" : "code-2", s.raw ? "预览" : "原文") : ""}
- ${b("copyDoc", "copy", "", "icon", "复制全文")}${b("tags", "tag", "", "icon", "编辑标签")}${b("rename", "pen-line", "", "icon", "重命名")}${b("move", "folder-input", "", "icon", "移动")}${b("single", "trash-2", "", "icon red", "移至回收站")}${b("toc", "list-tree", "", "icon", "切换目录")}</div>
+    reader.innerHTML = `<div class="row readerBar wrap">${b("focus", "panel-left", "", "icon", tr("切换文档列表"))}<strong class="grow truncate" title="${esc(key)}">${esc(basename(key))}</strong>
+ ${md ? b("raw", s.raw ? "eye" : "code-2", s.raw ? tr("预览") : tr("原文")) : ""}
+ ${b("copyDoc", "copy", "", "icon", tr("复制全文"))}${b("tags", "tag", "", "icon", tr("编辑标签"))}${b("rename", "pen-line", "", "icon", tr("重命名"))}${b("move", "folder-input", "", "icon", tr("移动"))}${b("single", "trash-2", "", "icon red", tr("移至回收站"))}${b("toc", "list-tree", "", "icon", tr("切换目录"))}</div>
  <div class="readingBody"><div class="scroll grow"><article></article></div><div class="outline scroll"></div></div>`;
     const article = $("article"),
       toc = $(".outline");
@@ -131,7 +139,7 @@ export async function library(main, cfg) {
     }
     toc.hidden = !s.toc || !headings.length;
     toc.innerHTML =
-      "<h4>文档目录</h4>" +
+      `<h4>${tr("文档目录")}</h4>` +
       headings
         .map(
           (h, j) =>
@@ -206,31 +214,31 @@ export async function library(main, cfg) {
     }
     const del = a === "delete" || a === "single";
     const label = {
-      tags: "编辑标签",
-      move: "移动文档",
-      mkdir: "新建文件夹",
-      rename: "重命名文档",
+      tags: tr("编辑标签"),
+      move: tr("移动文档"),
+      mkdir: tr("新建文件夹"),
+      rename: tr("重命名文档"),
     }[a];
     if (!label && !del) return;
     const keys = a === "delete" ? [...s.checked] : [s.key];
-    const folders = { "": "文档根目录", ...identity(data.folders) };
+    const folders = { "": tr("文档根目录"), ...identity(data.folders) };
     const parent = s.key.split("/").slice(0, -1).join("/");
     let body = del
-      ? `<p>将以下 ${keys.length} 篇文档移至 Windows 回收站？</p><div class="paths">${keys.map(esc).join("<br>")}</div>`
+      ? `<p>${english() ? `Move ${keys.length} documents to the Recycle Bin?` : `将以下 ${keys.length} 篇文档移至 Windows 回收站？`}</p><div class="paths">${keys.map(esc).join("<br>")}</div>`
       : a === "move"
         ? select("value", folders, parent)
         : a === "mkdir"
           ? select("parent", folders, s.folder) +
-            input("value", "", "文件夹名称")
+            input("value", "", tr("文件夹名称"))
           : a === "rename"
             ? input("value", stem(s.key))
             : input(
                 "value",
                 shown.find((f) => f.key === s.key).tags.join(" "),
-                "多个标签用空格分开",
+                tr("多个标签用空格分开"),
               );
     modal(
-      label || "移至回收站",
+      label || tr("移至回收站"),
       body,
       async () => {
         const value = del ? "" : $("#value").value.trim();
@@ -251,7 +259,7 @@ export async function library(main, cfg) {
         }
         await refresh();
       },
-      del ? "确认移入" : "保存",
+      del ? tr("确认移入") : tr("保存"),
       del,
     );
   };

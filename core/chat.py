@@ -93,7 +93,10 @@ def estimate_tokens(text: str) -> int:
 
 def estimated_usage(messages, answer):
     prompt = sum(
-        estimate_tokens(str(item.get("content") or "")) + 4 for item in messages
+        estimate_tokens(str(item["content"][0]["text"])) + 765
+        if isinstance(item.get("content"), list)
+        else estimate_tokens(str(item.get("content") or "")) + 4
+        for item in messages
     )
     completion = estimate_tokens(answer)
     return {
@@ -107,6 +110,8 @@ def estimated_usage(messages, answer):
 def system_prompt(mode, length, custom_prompt=""):
     if mode == "keyword":
         mode_text = "关键词模式：用户只输入一个词或短语，请解释它的概念、定义、核心要点、常见应用；涉及工程/科学概念时，补充必要的公式、变量含义和一个直观例子。"
+    elif mode == "vision":
+        mode_text = "根据用户图片回答，区分可见信息和推断，不臆造看不清的细节。"
     elif mode == "description":
         mode_text = "描述问题模式：用户会用一句话或一段话描述问题，请先抓住核心，再直接回答；必要时分点说明原因、步骤或判断方法。"
     else:

@@ -20,7 +20,7 @@ def run(data, testing=False):
 
     api = Desktop(data, choose)
     window = webview.create_window(
-        "知识库",
+        "Knowledge" if api._cfg.get("language") == "en" else "知识库",
         str(root / "ui-dist" / "index.html"),
         js_api=api,
         width=1320,
@@ -31,6 +31,7 @@ def run(data, testing=False):
         zoomable=True,
         text_select=True,
     )
+    api._set_title = window.set_title
     ok = threading.Event()
 
     def check():
@@ -61,7 +62,10 @@ def run(data, testing=False):
     def on_close():
         if api._busy():
             return window.create_confirmation_dialog(
-                "知识库", "正在请求模型，退出会丢失未保存的内容。确定退出吗？"
+                "Knowledge" if api._cfg.get("language") == "en" else "知识库",
+                "A request is running. Exit and lose unsaved changes?"
+                if api._cfg.get("language") == "en"
+                else "正在请求模型，退出会丢失未保存的内容。确定退出吗？",
             )
 
     if testing:

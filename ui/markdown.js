@@ -1,3 +1,4 @@
+import { tr, english } from "./lang";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import katex from "katex";
@@ -99,7 +100,7 @@ export function render(node, source, query = "") {
       ]).value;
     el.parentElement.insertAdjacentHTML(
       "afterbegin",
-      button("copyCode", "copy", "复制", "codecopy"),
+      button("copyCode", "copy", tr("复制"), "codecopy"),
     );
     el.parentElement.firstChild.onclick = () => copy(code);
   });

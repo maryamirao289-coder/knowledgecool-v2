@@ -1,7 +1,7 @@
 * {
   box-sizing: border-box;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+  scrollbar-width: auto;
+  scrollbar-color: var(--muted) var(--fade);
 }
 :root {
   font:
@@ -978,4 +978,111 @@ dialog .error {
   #draft {
     height: 116px;
   }
+}
+body {
+  background-size: cover;
+  background-position: center;
+  --veil: color-mix(in srgb, var(--bg) 77%, transparent);
+}
+.tabs {
+  flex-wrap: wrap;
+}
+#language {
+  font-size: 13px;
+}
+.history .icon[data-act="pin"] {
+  opacity: 0.65;
+}
+.history .icon.pinned {
+  opacity: 1;
+  color: var(--active);
+  background: var(--soft);
+}
+.pinned svg {
+  fill: currentColor;
+}
+.vision {
+  margin: 14px 0;
+}
+.vision img {
+  height: 85px;
+  max-width: 180px;
+  object-fit: contain;
+}
+.attachment {
+  max-width: 65%;
+  max-height: 240px;
+  display: block;
+  margin-left: auto;
+}
+.graphic {
+  width: 100%;
+  border-radius: 14px;
+}
+#instructions[hidden] {
+  display: none;
+}
+#instructions {
+  border: 1px solid var(--line);
+  padding: 10px;
+}
+#bar {
+  gap: 10px;
+}
+@media (max-width: 1100px) {
+  #bar {
+    padding: 0 12px;
+  }
+  .model select {
+    max-width: 140px;
+  }
+  .tabs button {
+    padding: 6px;
+  }
+  .history .icon {
+    padding: 3px;
+  }
+}
+:lang(en) .hero h1 {
+  font-size: clamp(21px, 2.15vw, 29px);
+}
+:lang(en) .hero > div {
+  max-width: 62%;
+}
+:lang(en) .brand {
+  font-size: 18px;
+}
+@media (max-width: 1120px) {
+  :lang(en) .brand {
+    font-size: 15px;
+  }
+  :lang(en) .hero p {
+    display: none;
+  }
+}
+body[style*="background-image"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  backdrop-filter: blur(var(--blur, 4px));
+  pointer-events: none;
+  z-index: -1;
+}
+body[style*="background-image"] {
+  isolation: isolate;
+}
+.kind {
+  display: block;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 400;
+}
+input[type="range"] {
+  accent-color: var(--solid);
+  padding: 0;
+  cursor: pointer;
+}
+dialog:has(#appearance)::backdrop {
+  backdrop-filter: none;
+  background: #11182726;
 }

@@ -1,3 +1,4 @@
+import { tr, english } from "./lang";
 import { api, toast } from "./view";
 export function thread(question) {
   return {
@@ -14,6 +15,7 @@ export function thread(question) {
 }
 export function workspace() {
   return {
+    uid: crypto.randomUUID(),
     mode: "keyword",
     length: "medium",
     draft: "",
@@ -27,7 +29,8 @@ export function workspace() {
   };
 }
 export const active = (w) => w.items[w.index];
-export const title = (w) => w.items[0]?.question || w.draft.trim() || "新会话";
+export const title = (w) =>
+  w.items[0]?.question || w.draft.trim() || tr("新会话");
 export function splitQuestions(text) {
   return text
     .split(/\r?\n/)
@@ -42,11 +45,15 @@ export async function exportItem(w, t, mode, auto = false) {
     w.fmt,
     auto ? t.handle : "",
   );
-  if (!auto) toast("已保存 · " + key);
+  if (!auto) toast(tr("已保存 · ") + key);
   t.file = key;
 }
 export async function saveSummary(t) {
-  const answer = { role: "assistant", content: t.summary };
+  const answer = {
+    role: "assistant",
+    model: t.summaryModel,
+    content: t.summary,
+  };
   t.summaryFile = await api(
     "export",
     [t.messages[0], answer],
@@ -54,7 +61,7 @@ export async function saveSummary(t) {
     "md",
     "",
   );
-  toast("总结已保存 · " + t.summaryFile);
+  toast(tr("总结已保存 · ") + t.summaryFile);
 }
 export async function execute(
   w,
@@ -81,7 +88,16 @@ export async function execute(
       const query = t.messages.length ? t.draft.trim() : t.question;
       const messages = summary
         ? t.messages
-        : [...t.messages, { role: "user", content: query }];
+        : [
+            ...t.messages,
+            {
+              role: "user",
+              content: query,
+              ...(!t.messages.length && w.mode === "vision"
+                ? { image: w.image }
+                : {}),
+            },
+          ];
       t.pending = kind;
       t.error = "";
       t.partial = "";
@@ -127,15 +143,17 @@ export async function execute(
           usage: r.usage,
         };
         if (summary) {
+          t.summaryModel = r.model;
           t.summary = r.answer;
           t.summaryFile = "";
           try {
             await saveSummary(t);
           } catch (e) {
-            toast("总结保存失败 · " + e.message);
+            toast(tr("总结保存失败 · ") + e.message);
           }
         } else {
           t.messages = [...messages, answer];
+          t.graphic = null;
           t.summary = "";
           t.summaryFile = "";
           t.draft = "";
@@ -143,7 +161,7 @@ export async function execute(
             try {
               await exportItem(w, t, "full", true);
             } catch (err) {
-              toast("自动保存失败 · " + err.message);
+              toast(tr("自动保存失败 · ") + err.message);
             }
           }
         }

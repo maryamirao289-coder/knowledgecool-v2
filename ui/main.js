@@ -1,3 +1,13 @@
+import {
+  appearance,
+  vision,
+  photo,
+  illustrate,
+  persist,
+  enqueue,
+  wallpaper,
+} from "./extras";
+import { tr, setLanguage, english } from "./lang";
 import "./style.css";
 import {
   api,
@@ -32,6 +42,7 @@ const modes = {
   keyword: "关键词",
   description: "描述问题",
   custom: "自定义 Prompt",
+  vision: "识图提问",
 };
 const lengths = { short: "简短", medium: "适中", detailed: "详细" };
 let cfg,
@@ -51,31 +62,37 @@ async function bindings() {
     await choose({ selected_api_profile: name });
 }
 function sidebar() {
-  $("#side").innerHTML = `<div class="brand">${logo}知识库</div>
- ${b("new", "plus", "新建会话", "primary new", "新建会话  Ctrl + N")}
+  $("#side").innerHTML = `<div class="brand">${logo}${tr("知识库")}</div>
+ ${b("new", "plus", tr("新建会话"), "primary new", tr("新建会话  Ctrl + N"))}
  <nav>${[
-   ["home", "layers", "工作台"],
-   ["library", "library", "我的文档"],
-   ["console", "chart-no-axes-column", "控制台"],
+   ["home", "layers", tr("工作台")],
+   ["library", "library", tr("我的文档")],
+   ["console", "chart-no-axes-column", tr("控制台")],
  ]
    .map(([p, icon, label]) => b(p, icon, label, p === page ? "selected" : ""))
    .join("")}</nav>
- <div class="minor row">临时会话 <span class="grow"></span>${sessions.length} / 10</div>
- <div class="history grow">${sessions.map((s, j) => `<div class="row ${w === s && page === "home" ? "current" : ""}"><button class="grow" data-act="session" data-val="${j}">${i(s.running ? "loader-circle" : s.batch ? "files" : "message-circle")}<span class="truncate">${esc(title(s))}</span></button>${b("close", "x", "", "icon", "关闭会话", j)}</div>`).join("")}</div>
- <footer>${b("directory", "folder-open", "打开保存位置")}${b("settings", "settings", "设置")}</footer>`;
+ <div class="minor row">${tr("会话")} <span class="grow"></span>${sessions.length} / 10</div>
+ <div class="history grow">${sessions.map((s, j) => `<div class="row ${w === s && page === "home" ? "current" : ""}"><button class="grow" data-act="session" data-val="${j}">${i(s.running ? "loader-circle" : s.batch ? "files" : "message-circle")}<span class="truncate">${esc(title(s))}<small class="kind">${tr(s.pinned ? "常驻" : "临时")}</small></span></button>${b("pin", "pin", "", s.pinned ? "icon pinned" : "icon", s.pinned ? tr("取消常驻并删除本地副本") : tr("常驻会话，保存在本机"), j)}${b("close", "x", "", "icon", tr("关闭会话"), j)}</div>`).join("")}</div>
+ <footer>${b("directory", "folder-open", tr("打开保存位置"))}${b("settings", "settings", tr("模型管理"))}</footer>`;
   icons();
 }
 function top() {
   $("#bar").innerHTML =
-    `<strong>${{ home: "工作台", library: "我的文档", console: "控制台" }[page]}</strong>
+    `<strong>${{ home: tr("工作台"), library: tr("我的文档"), console: tr("控制台") }[page]}</strong>
  <div class="grow"></div><label class="model">${i("cpu")}${select("model", identity(Object.keys(cfg.api_profiles)), model())}</label>
- ${b("theme", cfg.theme === "浅色" ? "moon" : "sun", "", "icon", "切换深浅色")}${b("settings", "sliders-horizontal", "", "icon", "模型与偏好设置")}`;
+ ${select("language", { zh: "简体中文", en: "English" }, cfg.language || "zh")}${b("theme", "palette", tr("外观"))}`;
+  $("#language").onchange = async (e) => {
+    await choose({ language: e.target.value });
+    setLanguage(cfg.language);
+    draw();
+  };
   $("#model").onchange = async (e) => {
     await choose({ selected_api_profile: e.target.value });
     draw();
   };
 }
 function draw() {
+  persist(w);
   main.onclick = null;
   sidebar();
   top();
@@ -87,52 +104,57 @@ function draw() {
   icons();
 }
 function saveControls() {
-  return `<label class="toggle"><input id="save" type="checkbox" ${w.save ? "checked" : ""}>自动保存完整会话</label>
+  return `<label class="toggle"><input id="save" type="checkbox" ${w.save ? "checked" : ""}>${tr("自动保存完整会话")}</label>
  ${select("fmt", { md: "Markdown", txt: "TXT" }, w.fmt)}
  ${b("folder", "folder-open", "", "icon", cfg.output_dir)}`;
 }
 function connectSave() {
-  $("#save").onchange = (e) => (w.save = e.target.checked);
-  $("#fmt").onchange = (e) => (w.fmt = e.target.value);
+  $("#save").onchange = (e) => ((w.save = e.target.checked), persist(w));
+  $("#fmt").onchange = (e) => ((w.fmt = e.target.value), persist(w));
 }
 function composer() {
   const example =
     w.mode === "description"
-      ? ["为什么 LDO 会发热？", "如何选择采样频率？", "光猫与路由器的区别？"]
-      : ["PID 控制", "PWM 调制", "大语言模型", "傅里叶变换"];
+      ? [
+          tr("为什么 LDO 会发热？"),
+          tr("如何选择采样频率？"),
+          tr("光猫与路由器的区别？"),
+        ]
+      : [tr("PID 控制"), tr("PWM 调制"), tr("大语言模型"), tr("傅里叶变换")];
   const custom = w.mode === "custom";
   main.innerHTML = `<div class="start">
- <section class="hero">${mountains}<div><h1>今天想了解什么？</h1><p>从一个问题开始，积累自己的知识库。</p></div></section>
+ <section class="hero">${mountains}<div><h1>${tr("今天想了解什么？")}</h1><p>${tr("从一个问题开始，积累自己的知识库。")}</p></div></section>
  <section class="compose card">
  <div class="row wrap"><div class="tabs">${Object.entries(modes)
    .map(([key, label], n) =>
      b(
        "mode",
-       ["hash", "align-left", "braces"][n],
-       label,
+       ["hash", "align-left", "braces", "image"][n],
+       tr(label),
        w.mode === key ? "on" : "",
-       label,
+       tr(label),
        key,
      ),
    )
    .join("")}</div>
- <span class="grow"></span>${custom ? "" : `<label class="toggle"><input id="batch" type="checkbox" ${w.batch ? "checked" : ""}>批量提问</label>`}</div>
+ <span class="grow"></span>${custom || w.mode === "vision" ? "" : `<label class="toggle"><input id="batch" type="checkbox" ${w.batch ? "checked" : ""}>${tr("批量提问")}</label>`}</div>
  ${
    custom
-     ? `<div class="row wrap">${select("prompts", { "": "临时 Prompt", ...identity(Object.keys(cfg.custom_prompts)) }, w.promptName)}
- ${b("storePrompt", "save", "保存模板")}${w.promptName ? b("removePrompt", "trash-2", "", "icon", "删除模板") : ""}</div><textarea id="prompt" rows="3" placeholder="输入角色、回答方式或格式要求…">${esc(w.prompt)}</textarea>`
+     ? `<div class="row wrap">${select("prompts", { "": tr("临时 Prompt"), ...identity(Object.keys(cfg.custom_prompts)) }, w.promptName)}
+ ${b("storePrompt", "save", tr("保存模板"))}${w.promptName ? b("removePrompt", "trash-2", "", "icon", tr("删除模板")) : ""}</div><textarea id="prompt" rows="3" placeholder="${tr("输入角色、回答方式或格式要求…")}">${esc(w.prompt)}</textarea>`
      : ""
  }
- <textarea id="draft" placeholder="${w.batch ? "每行一个独立问题，例如&#10;PID 控制&#10;为什么 LDO 会发热？" : w.mode === "keyword" ? "输入一个想了解的概念或术语…" : "描述你的问题，或粘贴一段需要解释的内容…"}">${esc(w.draft)}</textarea>
+ ${w.mode === "vision" ? vision(w) : ""}
+ <textarea id="draft" placeholder="${w.batch ? tr("每行一个独立问题，例如&#10;PID 控制&#10;为什么 LDO 会发热？") : w.mode === "keyword" ? tr("输入一个想了解的概念或术语…") : tr("描述你的问题，或粘贴一段需要解释的内容…")}">${esc(w.draft)}</textarea>
  <div class="row wrap bottom"><div class="segment">${Object.entries(lengths)
    .map(([key, label]) =>
-     b("length", "", label, w.length === key ? "on" : "", label, key),
+     b("length", "", tr(label), w.length === key ? "on" : "", tr(label), key),
    )
    .join("")}</div>
- <span class="grow"></span><small>Ctrl + Enter</small>${b("send", "arrow-up", w.batch ? "开始批量提问" : "发送问题", "primary send")}</div>
+ <span class="grow"></span><small>Ctrl + Enter</small>${b("send", "arrow-up", w.batch ? tr("开始批量提问") : tr("发送问题"), "primary send")}</div>
  </section>
  <div class="row preferences wrap">${saveControls()}<span class="truncate" title="${esc(cfg.output_dir)}">${esc(cfg.output_dir)}</span></div>
- <div class="row exampleTitle">${i("lightbulb")} 试试这些主题</div>
+ <div class="row exampleTitle">${i("lightbulb")} ${tr("试试这些主题")}</div>
  <div class="examples row wrap">${example.map((t) => b("example", "", t, "", t, t)).join("")}</div>
  </div>`;
   connectSave();
@@ -146,12 +168,31 @@ function composer() {
       w.prompt = cfg.custom_prompts[w.promptName] || "";
       draw();
     };
-  } else
+  } else if (w.mode === "vision")
+    $("#upload").onchange = (e) => attach(e.target.files[0]);
+  else
     $("#batch").onchange = (e) => {
       w.batch = e.target.checked;
       draw();
     };
 }
+async function attach(file) {
+  const target = w;
+  target.image = await photo(file);
+  if (w === target) draw();
+}
+document.addEventListener("paste", (e) => {
+  if (
+    !$("dialog").open &&
+    page === "home" &&
+    w.mode === "vision" &&
+    !w.items.length &&
+    e.clipboardData.files.length
+  ) {
+    e.preventDefault();
+    attach(e.clipboardData.files[0]);
+  }
+});
 function conversation() {
   const t = active(w);
   const done = w.items.filter((x) => x.messages.length).length;
@@ -159,18 +200,19 @@ function conversation() {
   main.innerHTML = `<div class="conversation">
  <div class="row wrap toolbar">${w.batch ? select("items", Object.fromEntries(w.items.map((x, j) => [j, (x.pending ? "…" : x.error ? "!" : x.messages.length ? "✓" : "○") + " " + (j + 1) + ". " + x.question])), String(w.index)) : `<strong class="truncate">${esc(t.question)}</strong>`}
  <small>${w.batch ? done + "/" + w.items.length + " · " : ""}${t.estimate ? "≈" : ""}${num(t.usage)} Token</small><span class="grow"></span>
- ${w.batch && w.running ? b("stop", "circle-stop", w.stop ? "正在收尾" : "本题后停止") : ""}
- ${has ? b("latest", "download", "保存最新回答") + b("full", "files", "保存完整会话") + b("summary", "sparkles", "AI 综合总结", "soft") : ""}</div>
- <div class="scroll" id="reading"><div class="paper">
- ${t.messages.map((m, j) => (m.role === "user" ? `<div class="question">${esc(m.content)}</div>` : `<div class="answerMeta row">${i("sparkles")}${esc(m.model)}<small>${m.seconds} 秒 · ${m.usage.estimated ? "≈" : ""}${num(m.usage.total)} Token</small><span class="grow"></span>${b("copy", "copy", "复制", "", "复制回答", j)}</div><article data-index="${j}"></article>`)).join("")}
- ${t.summary ? `<details open><summary>综合总结 · ${esc(t.summaryFile || "未保存")}</summary>${t.summaryFile ? "" : b("saveSummary", "save", "重新保存总结", "soft")}<article id="summary"></article></details>` : ""}
+ ${w.batch && w.running ? b("stop", "circle-stop", w.stop ? tr("正在收尾") : tr("本题后停止")) : ""}
+ ${has ? b("latest", "download", tr("保存最新回答")) + b("full", "files", tr("保存完整会话")) + b("illustrate", "image", tr("生图")) + b("summary", "sparkles", tr("AI 综合总结"), "soft") : ""}</div>
+ <div class="scroll" id="reading"><div class="paper">${w.image ? `<img class="attachment" src="${esc(w.image)}">` : ""}
+ ${t.messages.map((m, j) => (m.role === "user" ? `<div class="question">${esc(m.content)}</div>` : `<div class="answerMeta row">${i("sparkles")}${esc(m.model)}<small>${m.seconds}${tr(" 秒")} · ${m.usage.estimated ? "≈" : ""}${num(m.usage.total)} Token</small><span class="grow"></span>${b("copy", "copy", tr("复制"), "", tr("复制回答"), j)}</div><article data-index="${j}"></article>`)).join("")}
+ ${t.summary ? `<details open><summary>${tr("综合总结")} · ${esc(t.summaryFile || tr("未保存"))}</summary>${t.summaryFile ? "" : b("saveSummary", "save", tr("重新保存总结"), "soft")}<article id="summary"></article></details>` : ""}
  ${!has || t.pending === "追问" ? `<div class="question">${esc(has ? t.draft : t.question)}</div>` : ""}
- ${t.pending ? `<div class="row loading">${i("loader-circle")}${esc(t.profile)} · ${t.pending}中 <span id="elapsed"></span></div><article id="partial"></article>` : ""}
- ${t.error ? `<div class="error">${esc(t.error)}</div>` : ""}
- ${!w.running && (t.error || !has) ? b("retry", "rotate-cw", has ? "重新尝试" : "生成此题", "soft") : !t.pending && !has ? "等待生成…" : ""}
+ ${t.pending ? `<div class="row loading">${i("loader-circle")}${esc(t.profile)} · ${tr(t.pending)}… <span id="elapsed"></span></div><article id="partial"></article>` : ""}
+ ${t.graphic ? `<figure><img class="graphic" src="${esc(t.graphic.image)}"><figcaption>${esc(t.graphic.name)}</figcaption></figure>` : ""}
+ ${t.error ? `<div class="error">${esc(tr(t.error))}</div>` : ""}
+ ${!w.running && (t.error || !has) ? b("retry", "rotate-cw", has ? tr("重新尝试") : tr("生成此题"), "soft") : !t.pending && !has ? tr("等待生成…") : ""}
  </div></div>
- <section class="reply card"><div class="row"><textarea id="follow" rows="2" placeholder="继续追问，保留当前问题的完整上下文…" ${!has || w.running ? "disabled" : ""}>${esc(t.draft)}</textarea>${b("send", "arrow-up", "", "primary icon", "发送追问 Ctrl + Enter")}</div>
- <div class="row wrap preferences">${saveControls()}<span class="grow"></span><small>Ctrl + Enter 发送</small></div></section>
+ <section class="reply card"><div class="row"><textarea id="follow" rows="2" placeholder="${tr("继续追问，保留当前问题的完整上下文…")}" ${!has || w.running ? "disabled" : ""}>${esc(t.draft)}</textarea>${b("send", "arrow-up", "", "primary icon", tr("发送追问 Ctrl + Enter"))}</div>
+ <div class="row wrap preferences">${saveControls()}<span class="grow"></span><small>${tr("Ctrl + Enter 发送")}</small></div></section>
  </div>`;
   if (w.batch)
     $("#items").onchange = (e) => {
@@ -184,7 +226,9 @@ function conversation() {
     .forEach((el) => render(el, t.messages[el.dataset.index].content));
   if ($("#summary")) render($("#summary"), t.summary);
   partial(t);
-  const nodes = main.querySelectorAll(".question,details,.error");
+  const nodes = main.querySelectorAll(
+    ".question,details,.error,figure,.loading",
+  );
   const reading = $("#reading");
   if (t.position != null) reading.scrollTop = t.position;
   else if (nodes.length)
@@ -202,6 +246,7 @@ function partial(t) {
   }
 }
 function notify(s, part = false, changed = null) {
+  if (!part) persist(s);
   if (part) {
     if (s === w && page === "home" && changed === active(s)) partial(changed);
     return;
@@ -242,15 +287,16 @@ function notify(s, part = false, changed = null) {
   else sidebar();
 }
 function send(summary = false) {
-  if (w.running) return toast("当前会话正在生成");
+  if (w.running) return toast(tr("当前会话正在生成"));
   const stream = cfg.api_profiles[model()].stream;
   if (!w.items.length) {
+    if (w.mode === "vision" && !w.image) return toast(tr("请选择图片"));
     if (!w.draft.trim()) return $("#draft").focus();
     if (w.mode === "custom" && !w.prompt.trim()) return $("#prompt").focus();
     w.items = (w.batch ? splitQuestions(w.draft) : [w.draft.trim()]).map(
       thread,
     );
-    if (!w.items.length) return toast("请输入问题");
+    if (!w.items.length) return toast(tr("请输入问题"));
     return execute(w, w.items, model(), notify, false, stream);
   }
   const t = active(w);
@@ -271,30 +317,62 @@ async function act(a, v) {
     return draw();
   }
   if (a === "settings")
-    return settings(
-      cfg,
-      async (delta) => {
-        if (sessions.some((s) => s.running))
-          throw Error("有会话正在生成，请完成后再更改接口配置");
-        await choose(delta);
-        draw();
-      },
-      () => act("folder"),
-    );
+    return settings(cfg, async (delta) => {
+      if (sessions.some((s) => s.running))
+        throw Error(tr("有会话正在生成，请完成后再更改接口配置"));
+      await choose(delta);
+      draw();
+    });
   if (a === "directory") return api("directory", false);
   if (a === "folder") {
     if (sessions.some((s) => s.running))
-      return toast("请等生成完成后切换保存位置");
+      return toast(tr("请等生成完成后切换保存位置"));
     cfg = await api("directory", true);
     resetLibrary();
     return draw();
   }
-  if (a === "theme") {
-    await choose({ theme: cfg.theme === "浅色" ? "深色" : "浅色" });
-    return draw();
+  if (a === "theme")
+    return appearance(cfg, async (delta) => {
+      await choose(delta);
+      draw();
+    });
+  if (a === "pin") {
+    const s = sessions[v];
+    if (s.pinned)
+      return modal(
+        tr("取消常驻"),
+        tr("删除本地会话副本，当前窗口仍保留对话。"),
+        async () => {
+          s.pinned = false;
+          await enqueue(s.uid, null);
+          draw();
+        },
+        tr("确认"),
+        true,
+      );
+    return modal(
+      tr("常驻会话"),
+      tr("此会话的草稿、图片和问答将以明文保存在本机，下次启动自动恢复。"),
+      async () => {
+        s.pinned = true;
+        try {
+          await persist(s);
+        } catch (err) {
+          s.pinned = false;
+          throw err;
+        }
+        draw();
+      },
+      tr("确认"),
+    );
   }
+  if (a === "illustrate" && w.running) return toast(tr("当前会话正在生成"));
+  if (a === "illustrate" && !w.running)
+    return illustrate(cfg, w, active(w), notify);
   if (a === "new") {
-    if (sessions.length === 10) return toast("已暂存 10 个会话，请先关闭一个");
+    persist(w);
+    if (sessions.length >= 10)
+      return toast(tr("已暂存 10 个会话，请先关闭一个"));
     w = Object.assign(workspace(), {
       fmt: w.fmt,
       length: w.length,
@@ -309,6 +387,7 @@ async function act(a, v) {
     return $("#draft").focus();
   }
   if (a === "session") {
+    persist(w);
     w = sessions[v];
     page = "home";
     await bindings();
@@ -316,13 +395,21 @@ async function act(a, v) {
   }
   if (a === "close") {
     const s = sessions[v];
-    if (s.running) return toast("会话仍在生成");
-    return s.items.length || s.draft
+    if (s.running) return toast(tr("会话仍在生成"));
+    return s.pinned || s.items.length || s.draft
       ? modal(
-          "关闭临时会话",
-          "未保存的内容将随会话关闭而清除。",
-          () => close(s),
-          "确认关闭",
+          tr("关闭会话"),
+          s.pinned
+            ? tr("关闭并删除本地常驻会话？已导出的文件不受影响。")
+            : tr("未保存的内容将随会话关闭而清除。"),
+          async () => {
+            if (s.pinned) {
+              s.pinned = false;
+              await enqueue(s.uid, null);
+            }
+            close(s);
+          },
+          tr("确认关闭"),
           true,
         )
       : close(s);
@@ -330,7 +417,8 @@ async function act(a, v) {
   if (page !== "home") return;
   if (a === "mode" || a === "length") {
     w[a] = v;
-    if (w.mode === "custom") w.batch = false;
+    if (w.mode !== "vision") w.image = "";
+    if (["custom", "vision"].includes(w.mode)) w.batch = false;
     await bindings();
     draw();
     return $("#draft").focus();
@@ -340,16 +428,17 @@ async function act(a, v) {
     $("#draft").value = w.draft;
     return $("#draft").focus();
   }
-  if (a === "storePrompt" && !w.prompt.trim()) return toast("请先填写提示词");
+  if (a === "storePrompt" && !w.prompt.trim())
+    return toast(tr("请先填写提示词"));
   if (a === "storePrompt" && w.prompt.trim()) {
     modal(
-      "保存提示词模板",
-      `<input id="promptName" required maxlength="48" placeholder="模板名称" value="${esc(w.promptName)}">`,
+      tr("保存提示词模板"),
+      `<input id="promptName" required maxlength="48" placeholder="${tr("模板名称")}" value="${esc(w.promptName)}">`,
       async () => {
         const key = $("#promptName").value.trim();
-        if (!key || key === "__proto__") throw Error("请输入模板名");
+        if (!key || key === "__proto__") throw Error(tr("请输入模板名"));
         if (key !== w.promptName && Object.hasOwn(cfg.custom_prompts, key))
-          throw Error("模板已存在，请换一个名称");
+          throw Error(tr("模板已存在，请换一个名称"));
         await choose({
           custom_prompts: { ...cfg.custom_prompts, [key]: w.prompt },
           selected_custom_prompt: key,
@@ -361,7 +450,7 @@ async function act(a, v) {
   }
   if (a === "removePrompt")
     modal(
-      "删除当前模板",
+      tr("删除当前模板"),
       esc(w.promptName),
       async () => {
         const all = { ...cfg.custom_prompts };
@@ -370,7 +459,7 @@ async function act(a, v) {
         w.promptName = "";
         draw();
       },
-      "删除",
+      tr("删除"),
       true,
     );
   if (a === "stop") {
@@ -414,8 +503,16 @@ document.onkeydown = (e) => {
 setInterval(() => {
   if ($("#elapsed"))
     $("#elapsed").textContent =
-      Math.floor((Date.now() - active(w).start) / 1000) + " 秒";
+      Math.floor((Date.now() - active(w).start) / 1000) + tr(" 秒");
 }, 500);
+let draftTimer;
+document.addEventListener("input", (e) => {
+  if (["draft", "follow", "prompt"].includes(e.target.id) && w.pinned) {
+    const target = w;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => persist(target), 160);
+  }
+});
 window.onunhandledrejection = (e) =>
   toast(e.reason?.message || String(e.reason));
 window.addEventListener("dragover", (e) => e.preventDefault());
@@ -423,9 +520,27 @@ window.addEventListener("drop", (e) => e.preventDefault());
 async function boot() {
   cfg = await api("config");
   document.documentElement.dataset.theme = cfg.theme;
+  setLanguage(cfg.language);
+  wallpaper(await api("wallpaper", null), cfg);
   w.promptName = cfg.selected_custom_prompt || "";
   w.prompt = cfg.custom_prompts[w.promptName] || "";
-  const m = cfg.mode_model_bindings.keyword;
+  const pins = await api("pins");
+  if (pins.length) {
+    sessions = pins.map((p) => ({
+      ...workspace(),
+      ...p,
+      running: false,
+      items: p.items.map((t) => ({ ...thread(t.question), ...t, pending: "" })),
+    }));
+    for (const session of sessions) {
+      const first = session.items[0]?.messages[0];
+      if (first && session.mode === "vision") first.image = session.image;
+    }
+    w = sessions[0];
+  }
+  const m =
+    (w.length === "detailed" && cfg.mode_model_bindings.detailed) ||
+    cfg.mode_model_bindings[w.mode];
   if (m && m in cfg.api_profiles) cfg.selected_api_profile = m;
   draw();
   document.body.dataset.ready = "true";
