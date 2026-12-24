@@ -1,4 +1,4 @@
-import { tr, english } from "./lang";
+import { tr } from "./lang";
 import { api, toast } from "./view";
 export function thread(question) {
   return {
@@ -11,6 +11,7 @@ export function thread(question) {
     estimate: false,
     handle: crypto.randomUUID(),
     partial: "",
+    interrupted: "",
   };
 }
 export function workspace() {
@@ -34,19 +35,30 @@ export const title = (w) =>
 export function splitQuestions(text) {
   return text
     .split(/\r?\n/)
-    .map((line) => line.replace(/^\s*(?:[-*•]+|\d+[.)、])\s*/, "").trim())
+    .map((line) =>
+      line
+        .replace(/^\s*(?:[-*•]+\s+|•|[0-9]+(?:[)）、]|\.(?!\d)))\s*/, "")
+        .trim(),
+    )
     .filter(Boolean);
 }
-export async function exportItem(w, t, mode, auto = false) {
+export async function exportItem(w, t, mode, auto = false, quiet = false) {
+  const turns = t.messages.length;
   const key = await api(
     "export",
-    t.messages,
+    t.messages.map(({ content, role, model }) => ({ content, role, model })),
     mode,
     w.fmt,
     auto ? t.handle : "",
   );
-  if (!auto) toast(tr("已保存 · ") + key);
+  if (!auto && !quiet) toast(tr("已保存 · ") + key);
   t.file = key;
+  if (auto) t.autoFile = key;
+  if (mode === "full" || turns === 2) {
+    t.savedFile = key;
+    t.savedTurns = turns;
+  }
+  return key;
 }
 export async function saveSummary(t) {
   const answer = {
@@ -56,7 +68,7 @@ export async function saveSummary(t) {
   };
   t.summaryFile = await api(
     "export",
-    [t.messages[0], answer],
+    [{ role: "user", content: t.messages[0].content }, answer],
     "summary",
     "md",
     "",
@@ -102,11 +114,13 @@ export async function execute(
       t.pending = kind;
       t.error = "";
       t.partial = "";
+      t.interrupted = "";
       t.start = Date.now();
       t.profile = name;
       t.position = null;
       notify(w, false, t);
-      let polling = false,
+      let offset = 0,
+        polling = false,
         finished = false;
       const interval =
         stream &&
@@ -114,7 +128,18 @@ export async function execute(
           if (polling) return;
           polling = true;
           try {
-            const text = await api("progress", uid);
+            const update = await api("progress", uid, offset);
+            if (
+              finished ||
+              (!update && offset) ||
+              (offset && update?.length === 0)
+            )
+              return;
+            const text =
+              typeof update === "string"
+                ? update
+                : (update.offset === 0 ? "" : t.partial) + update.delta;
+            offset = typeof update === "string" ? 0 : update.length;
             if (!finished && text !== t.partial) {
               t.partial = text;
               notify(w, true, t);
@@ -130,10 +155,15 @@ export async function execute(
           uid,
           name,
           { mode: w.mode, length: w.length, custom_prompt: w.prompt },
-          messages,
+          messages.map(({ role, content, image }) => ({
+            role,
+            content,
+            ...(image && !summary ? { image } : {}),
+          })),
           kind,
         );
         w.request = null;
+        if (r.partial) t.partial = r.partial;
         if (w.stop) throw Error("已中止");
         if (r.error) throw Error(r.error);
         t.usage += r.usage.total;
@@ -171,6 +201,7 @@ export async function execute(
         if (r.warning) toast(r.warning);
       } catch (e) {
         t.error = w.stop ? "已中止" : e.message;
+        t.interrupted = t.partial;
         t.retryKind = kind;
       } finally {
         w.request = null;

@@ -1,28 +1,78 @@
 """WebView boundary. Only the public methods are callable from the UI."""
 
 import os
+import shutil
 import threading
 import time
 from copy import deepcopy
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from . import chat, media
-from .storage import PROVIDER_PRESETS, Library, read_json, settings, write_json
+from . import chat, examples, key_storage, media
+from .storage import (
+    PROVIDER_PRESETS,
+    Library,
+    read_json,
+    save_map_image,
+    settings,
+    write_json,
+)
 from .transport import Cancelled, Control
 
 
+def _valid_thread(thread):
+    if not isinstance(thread, dict) or not isinstance(thread.get("question"), str):
+        return False
+    messages = thread.get("messages", [])
+    return (
+        isinstance(messages, list)
+        and len(messages) % 2 == 0
+        and all(
+            isinstance(thread.get(field, ""), str)
+            for field in (
+                "draft",
+                "summary",
+                "profile",
+                "file",
+                "autoFile",
+                "summaryFile",
+                "error",
+            )
+        )
+        and isinstance(thread.get("usage", 0), (int, float))
+        and all(
+            isinstance(m, dict)
+            and isinstance(m.get("content"), str)
+            and m.get("role") == ("assistant" if index % 2 else "user")
+            for index, m in enumerate(messages)
+        )
+    )
+
+
 class Desktop:
-    def __init__(self, data, choose_folder):
+    def __init__(self, data, choose_folder, choose_map=None):
         self._pins = data / "pinned"
         self._background = data / "wallpaper.json"
         self._choose = choose_folder
+        self._choose_map = choose_map
         self._config = data / "config.json"
         self._metrics = data / "usage_stats.json"
-        self._cfg = settings(self._config)
+        self._warnings = set()
+        self._needs_backup = False
+        try:
+            self._cfg = settings(self._config)
+            if key_storage.unpack(self._cfg):
+                self._warnings.add(key_storage.UNAVAILABLE)
+        except (OSError, ValueError, TypeError):
+            self._warnings.add(
+                "配置文件无法读取。已使用临时默认设置，下次保存设置前会备份原文件。"
+            )
+            self._cfg = settings()
+            self._needs_backup = True
         self._library = Library(self._cfg["output_dir"])
         self._lock = threading.RLock()
         self._files = threading.RLock()
+        self._metrics_lock = threading.RLock()
         self._partial = {}
         self._active = {}
         self._early = set()
@@ -30,14 +80,30 @@ class Desktop:
     def _busy(self):
         return bool(self._active)
 
+    def _shutdown(self):
+        with self._lock:
+            for control in self._active.values():
+                control.cancel()
+
+    def _save_config(self, cfg):
+        if self._needs_backup and self._config.exists():
+            backup = self._config.with_name("config.original-" + uuid4().hex + ".json")
+            shutil.copyfile(self._config, backup)
+            self._needs_backup = False
+        write_json(self._config, key_storage.pack(cfg))
+        self._cfg = cfg
+
+    def warnings(self):
+        return sorted(self._warnings)
+
     def config(self):
         with self._lock:
             cfg = deepcopy(self._cfg)
             cfg.pop("api_key", None)
             image = cfg.setdefault("image_api", {})
-            image["has_key"] = bool(cfg["image_api"].pop("api_key", ""))
+            key_storage.public(image)
             for p in cfg["api_profiles"].values():
-                p["has_key"] = bool(p.pop("api_key", ""))
+                key_storage.public(p)
             return dict(cfg, presets=PROVIDER_PRESETS)
 
     def configure(self, changes):
@@ -48,6 +114,9 @@ class Desktop:
                 "theme",
                 "language",
                 "manual_model",
+                "local_suggestions",
+                "warn_temporary",
+                "protect_keys",
                 "background",
                 "selected_api_profile",
                 "mode_model_bindings",
@@ -63,32 +132,21 @@ class Desktop:
                     media.image_url(p["base_url"])
                     if not p["model"].strip():
                         raise ValueError("Image model required")
-                    if "api_key" not in p:
-                        if old.get("api_key") and old.get("base_url") != p["base_url"]:
-                            raise ValueError("地址已改变，请重新填写该接口的密钥")
-                        p["api_key"] = old.get("api_key", "")
+                    key_storage.merge(p, old)
                     cfg["image_api"] = p
                 else:
                     cfg.pop("image_api", None)
             if "api_profiles" in changes:
                 for name, p in changes["api_profiles"].items():
                     old = cfg["api_profiles"].get(p.pop("original", name), {})
-                    p.pop("has_key", None)
                     chat.endpoint(p["base_url"])
                     if not p["model"].strip():
                         raise ValueError("请填写模型名称")
-                    if "api_key" not in p:
-                        if (
-                            old.get("api_key")
-                            and old.get("base_url", "").rstrip("/") != p["base_url"]
-                        ):
-                            raise ValueError("地址已改变，请重新填写该接口的密钥")
-                        p["api_key"] = old.get("api_key", "")
+                    key_storage.merge(p, old)
                 cfg["api_profiles"] = changes["api_profiles"]
             selected = cfg["api_profiles"][cfg["selected_api_profile"]]
             cfg.update({k: selected[k] for k in ("model", "base_url", "api_key")})
-            write_json(self._config, cfg)
-            self._cfg = cfg
+            self._save_config(cfg)
             if "language" in changes and hasattr(self, "_set_title"):
                 self._set_title(
                     "Knowledge" if changes["language"] == "en" else "知识库"
@@ -99,24 +157,63 @@ class Desktop:
         if choose:
             folder = self._choose()
             if folder:
-                with self._lock:
+                with self._files, self._lock:
                     cfg = dict(self._cfg, output_dir=folder)
-                    write_json(self._config, cfg)
-                    self._cfg = cfg
-                    self._library = Library(folder)
+                    if folder != self._cfg["output_dir"]:
+                        library = Library(folder)
+                        self._save_config(cfg)
+                        self._library = library
         else:
             self._library.root.mkdir(parents=True, exist_ok=True)
             os.startfile(self._library.root)
         return self.config()
 
-    def documents(self, query):
+    def suggest(self, query):
         with self._files:
-            return self._library.scan(query)
+            return self._library.suggest(query)
+
+    def documents(self, query, refresh=False):
+        with self._files:
+            return self._library.scan(query, refresh=refresh)
+
+    def graph(self, refresh=False):
+        with self._files:
+            return self._library.graph(refresh)
+
+    def install_example(self):
+        with self._files:
+            return examples.install(self._library.root)
+
+    def export_map(self, image):
+        if not self._choose_map:
+            return None
+        if not isinstance(image, str) or not image.startswith("data:image/png;base64,"):
+            raise ValueError("请使用 PNG 文件名")
+        data, fmt = media.image_bytes(image.partition(",")[2])
+        if fmt != "png":
+            raise ValueError("请使用 PNG 文件名")
+        selected = self._choose_map(self._library.root)
+        if not selected:
+            return None
+        return save_map_image(selected, data)
+
+    def reference(self, source, target, wiki):
+        with self._files:
+            return self._library.reference(source, target, wiki)
+
+    def note(self, key):
+        with self._files:
+            return self._library.note(key)
+
+    def save_note(self, key, name, folder, text, expected):
+        with self._files:
+            return self._library.save_note(key, name, folder, text, expected)
 
     def read(self, key):
-        return self._library.resolve(key).read_text(
-            encoding="utf-8-sig", errors="replace"
-        )
+        with self._files:
+            return self._library.resolve(key).read_text(
+                encoding="utf-8-sig", errors="replace"
+            )
 
     def change(self, action, keys, value):
         with self._files:
@@ -129,12 +226,43 @@ class Desktop:
             )
 
     def pins(self):
-        return [
-            read_json(p, {})
-            for p in sorted(
-                self._pins.glob("*.json"), key=lambda p: -p.stat().st_mtime_ns
-            )
-        ]
+        items = []
+        with self._files:
+            for path in self._pins.glob("*.json"):
+                try:
+                    pin = read_json(path, {})
+                    uid = pin.get("uid")
+                    if not isinstance(uid, str) or str(UUID(uid)) != path.stem:
+                        raise ValueError("常驻会话编号异常")
+                    threads = pin.get("items", [])
+                    if (
+                        not isinstance(threads, list)
+                        or not all(
+                            isinstance(pin.get(key, ""), str)
+                            for key in (
+                                "draft",
+                                "profile",
+                                "prompt",
+                                "promptName",
+                                "image",
+                            )
+                        )
+                        or pin.get("mode", "keyword")
+                        not in ("keyword", "description", "custom", "vision")
+                        or pin.get("length", "medium")
+                        not in ("short", "medium", "detailed")
+                        or pin.get("fmt", "md") not in ("md", "txt")
+                        or not isinstance(pin.get("index", 0), int)
+                        or not 0 <= pin.get("index", 0) < max(1, len(threads))
+                        or not all(_valid_thread(t) for t in threads)
+                    ):
+                        raise ValueError("常驻会话格式异常")
+                    for t in threads:
+                        self._library.restore(t.get("handle"), t.pop("_auto", None))
+                    items.append((path.stat().st_mtime_ns, pin))
+                except (OSError, ValueError, TypeError):
+                    self._warnings.add("部分常驻会话无法读取，已保留原文件。")
+        return [pin for _, pin in sorted(items, key=lambda entry: -entry[0])]
 
     def pin(self, uid, state):
         path = self._pins / (str(UUID(uid)) + ".json")
@@ -142,12 +270,23 @@ class Desktop:
             if state is None:
                 path.unlink(missing_ok=True)
             else:
-                write_json(path, state)
+                record = deepcopy(state)
+                for t in record.get("items", []):
+                    t.pop("_auto", None)
+                    saved = self._library.remember(t.get("handle"))
+                    if saved:
+                        t["_auto"] = saved
+                write_json(path, record)
 
     def wallpaper(self, data):
         with self._files:
             if data is None:
-                return read_json(self._background, {}).get("image", "")
+                try:
+                    image = read_json(self._background, {}).get("image", "")
+                    return media.validate(image) if image else ""
+                except (OSError, ValueError, TypeError, AttributeError):
+                    self._warnings.add("自定义背景无法读取，已使用默认背景。")
+                    return ""
             if data:
                 write_json(self._background, {"image": media.validate(data)})
             else:
@@ -161,6 +300,8 @@ class Desktop:
                 self._early.add(uid)
 
     def _begin(self, uid):
+        if uid in self._active:
+            raise ValueError("该请求正在进行")
         control = Control()
         self._active[uid] = control
         if uid in self._early:
@@ -174,9 +315,14 @@ class Desktop:
             profile = self._cfg.get("image_api")
             if not profile:
                 raise ValueError("请先配置生图接口")
+            if key_storage.PROTECTED in profile:
+                raise ValueError(key_storage.UNAVAILABLE)
             control = self._begin(uid)
+        started = time.monotonic()
+        row = self._metric(uid, "独立生图接口", profile["model"], "生图")
+        result = {}
         try:
-            return media.generate(
+            result = media.generate(
                 profile,
                 source,
                 style,
@@ -185,38 +331,84 @@ class Desktop:
                 self._library.root,
                 control,
             )
-        except OSError:
-            control.check()
+            row.update(status="成功", usage=result.get("usage", {}))
+            return result
+        except (OSError, ValueError, RuntimeError) as exc:
+            if control.event.is_set():
+                row["status"] = "已中止"
+                raise Cancelled() from None
+            row["failure"] = self._failure_code(exc)
             raise
         finally:
-            with self._lock:
-                self._active.pop(uid, None)
+            row["attempts"] = control.attempts
+            self._finish(row, started, result)
 
-    def statistics(self):
-        with self._lock:
-            return read_json(self._metrics, [])
-
-    def progress(self, uid):
-        return self._partial.get(uid, "")
-
-    def ask(self, uid, name, options, messages, kind):
-        with self._lock:
-            profile = dict(self._cfg["api_profiles"][name])
-            control = self._begin(uid)
-        started = time.monotonic()
-        row = {
+    @staticmethod
+    def _metric(uid, profile, model, kind):
+        return {
             "id": uid,
-            "profile": name,
-            "model": profile["model"],
+            "profile": profile,
+            "model": model,
             "kind": kind,
             "time": datetime.now().isoformat(timespec="seconds"),
             "status": "失败",
             "usage": {},
             "attempts": 0,
         }
+
+    @staticmethod
+    def _failure_code(exc):
+        reason = str(exc)
+        code = reason.split("HTTP ")[-1][:3] if "HTTP " in reason else ""
+        return code if code.isdigit() else type(exc).__name__
+
+    def _finish(self, row, started, result):
+        row["seconds"] = round(time.monotonic() - started, 2)
+        try:
+            # File I/O must never block cancel(), progress() or model selection.
+            with self._metrics_lock:
+                rows = read_json(self._metrics, [])
+                rows.append(row)
+                write_json(self._metrics, rows)
+        except (ValueError, TypeError, OSError):
+            result["warning"] = "用量记录写入失败"
+        finally:
+            with self._lock:
+                self._partial.pop(row["id"], None)
+                self._active.pop(row["id"], None)
+
+    def statistics(self):
+        with self._metrics_lock:
+            try:
+                rows = read_json(self._metrics, [])
+            except (OSError, ValueError, TypeError):
+                raise ValueError("无法读取用量统计，已保留原文件。") from None
+            return [
+                row
+                for row in rows
+                if isinstance(row, dict) and isinstance(row.get("time"), str)
+            ]
+
+    def progress(self, uid, offset=None):
+        text = self._partial.get(uid, "")
+        if offset is None:
+            return text
+        # Offsets are Python code points, independent of UTF-16 surrogate pairs.
+        if offset < 0 or offset > len(text):
+            offset = 0
+        return {"delta": text[offset:], "offset": offset, "length": len(text)}
+
+    def ask(self, uid, name, options, messages, kind):
+        with self._lock:
+            profile = dict(self._cfg["api_profiles"][name])
+            control = self._begin(uid)
+        started = time.monotonic()
+        row = self._metric(uid, name, profile["model"], kind)
         result = {}
         try:
             control.check()
+            if key_storage.PROTECTED in profile:
+                raise ValueError(key_storage.UNAVAILABLE)
             if options.get("mode") == "vision" and kind != "AI总结":
                 row["kind"] = "识图" + kind
             original = messages
@@ -257,6 +449,7 @@ class Desktop:
             OSError,
             RuntimeError,
         ) as exc:
+            row["attempts"] = control.attempts
             if control.event.is_set():
                 row["status"] = "已中止"
                 result = {"error": str(Cancelled())}
@@ -270,21 +463,10 @@ class Desktop:
                             "识图请求被拒绝，请核对中转站的多模态支持、模型权限和图片格式。"
                             + reason
                         )
-                    row["failure"] = (
-                        reason.split("HTTP ")[-1][:3]
-                        if "HTTP " in reason
-                        else type(exc).__name__
-                    )
+                row["failure"] = self._failure_code(exc)
                 result = {"error": reason}
+            if self._partial.get(uid):
+                result["partial"] = self._partial[uid]
         finally:
-            row["seconds"] = round(time.monotonic() - started, 2)
-            with self._lock:
-                self._partial.pop(uid, None)
-                self._active.pop(uid, None)
-                try:
-                    rows = read_json(self._metrics, [])
-                    rows.append(row)
-                    write_json(self._metrics, rows)
-                except (ValueError, TypeError, OSError):
-                    result["warning"] = "用量记录写入失败"
+            self._finish(row, started, result)
         return dict(result, model=row["model"], seconds=row["seconds"])

@@ -1,0 +1,109 @@
+dialog:has(.settingsTabs) {
+  width: min(695px, 94vw);
+}
+dialog:has(.settingsTabs) .fields {
+  margin-top: 12px;
+}
+.settingsTabs {
+  border-bottom: 1px solid var(--line);
+  gap: 6px;
+  padding-bottom: 11px;
+  flex-wrap: wrap;
+}
+.settingsTabs button {
+  font-size: 13px;
+  gap: 6px;
+}
+[data-pref] {
+  min-height: min(345px, 55vh);
+}
+[data-pref] h4 {
+  margin: 9px 0 13px;
+}
+[data-pref] h4 small {
+  font-weight: 400;
+  margin-left: 10px;
+}
+[data-pref="images"] .grid {
+  margin: 12px 0 7px;
+}
+[data-pref="safety"] {
+  padding: 10px 4px;
+}
+#editor {
+  margin-top: 14px;
+}
+#useProfile {
+  font-size: 13px;
+  padding: 9px 11px;
+}
+#useProfile.activeProfile {
+  color: var(--green);
+  opacity: 1;
+  background: color-mix(in srgb, var(--green) 8%, transparent);
+}
+#editor .endpoint {
+  white-space: pre-line;
+  padding: 8px 12px;
+  background: var(--fade);
+  border-radius: 9px;
+  color: var(--muted);
+}
+.profileOptions {
+  display: flex;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 4px 0 9px;
+  font-size: 13px;
+}
+.profileOptions .toggle {
+  gap: 6px;
+}
+.keyNotice {
+  margin: 15px 0 7px;
+  line-height: 1.9;
+}
+#keyNotice {
+  margin-top: 22px;
+}
+.policySummary {
+  font-size: 12px;
+}
+#bind {
+  padding-bottom: 10px;
+}
+@media (max-height: 685px) {
+  dialog:has(.settingsTabs) {
+    padding: 14px 21px 18px;
+  }
+  dialog:has(.settingsTabs) .grid {
+    gap: 3px 12px;
+  }
+  dialog:has(.settingsTabs) .field {
+    gap: 3px;
+  }
+  dialog:has(.settingsTabs) .fields {
+    gap: 10px;
+    margin: 9px 0;
+  }
+  dialog:has(.settingsTabs) footer {
+    padding: 9px 0 10px;
+    bottom: -18px;
+    margin-top: 8px;
+  }
+  .settingsTabs {
+    padding-bottom: 6px;
+  }
+  #editor {
+    margin-top: 7px;
+  }
+  #editor .endpoint {
+    padding: 4px 8px;
+    margin-bottom: 5px;
+  }
+  .profileOptions {
+    gap: 7px 12px;
+    padding: 3px 0 4px;
+  }
+}

@@ -14,6 +14,8 @@ try {
     viewport: { width: 1360, height: 850 },
   });
   page.setDefaultTimeout(6500);
+  // Allow Vite to pre-bundle dependencies after a fresh source extraction.
+  page.setDefaultNavigationTimeout(35000);
   const errors = [];
   page.on("pageerror", (e) => {
     errors.push(e.message);
@@ -93,11 +95,16 @@ try {
       .click();
   const shot = async (name) => {
     await page.waitForTimeout(250);
-    await page.screenshot({ path: ".qa/" + name + ".png" });
+    await page.screenshot({
+      path: ".qa/" + name + ".png",
+      style: "#toast{visibility:hidden}",
+    });
   };
   await page.waitForSelector("#draft");
   await shot("home");
+  assert.equal(await page.evaluate(() => window.prepareExit()), "ready");
   await page.fill("#draft", "PWM");
+  assert.equal(await page.evaluate(() => window.prepareExit()), "temporary");
   await click("send");
   await page.waitForSelector("article .katex");
   await shot("answer");
@@ -106,8 +113,34 @@ try {
   await page.waitForFunction(
     () => document.querySelectorAll(".answerMeta").length === 2,
   );
+  assert.equal(await page.locator("#jumpTurn option").count(), 2);
+  await page.selectOption("#jumpTurn", "0");
+  await page.waitForFunction(
+    () => document.querySelector("#reading").scrollTop < 8,
+  );
+  await page
+    .locator("article")
+    .first()
+    .evaluate((el) => {
+      window.cachedAnswer = el;
+    });
+  await click("library");
+  await page.waitForSelector(".readingBody");
+  await click("home");
+  await page.waitForSelector("#jumpTurn");
+  assert.ok(
+    await page.evaluate(
+      () => window.cachedAnswer === document.querySelector("article"),
+    ),
+  );
+  await page.selectOption("#jumpTurn", "2");
+  await page.waitForFunction(
+    () => document.querySelector("#reading").scrollTop > 80,
+  );
   await click("latest");
+  assert.equal(await page.evaluate(() => window.prepareExit()), "temporary");
   await click("full");
+  assert.equal(await page.evaluate(() => window.prepareExit()), "ready");
   await page.evaluate(() => {
     const original = window.pywebview.api.export;
     window.pywebview.api.export = (...args) => {
@@ -134,6 +167,7 @@ try {
     () => document.querySelectorAll(".answerMeta").length === 3,
   );
   assert.equal(await page.locator("#summary").count(), 0);
+  assert.equal(await page.evaluate(() => window.prepareExit()), "temporary");
   await click("new");
   await page.fill("#draft", "测试草稿");
   await click("library");
@@ -160,11 +194,82 @@ try {
   await page.fill("#search", "工作原理");
   await page.waitForSelector("mark");
   await click("console");
+  await page.waitForSelector("#recentUsage .empty");
+  await page.evaluate(() => {
+    const mock = [];
+    for (let day = 0; day < 9; day++) {
+      const time = new Date();
+      time.setDate(time.getDate() - day);
+      time.setHours(11, 8, 2, 0);
+      const prompt = 100 + day * 89,
+        completion = [599, 1720, 512, 982, 333, 462, 453, 843, 1090][day];
+      mock.push({
+        profile: "默认接口",
+        model: "qwen-plus",
+        time: time.toISOString(),
+        usage: { prompt, completion, total: prompt + completion },
+        kind: "提问",
+        status: "成功",
+        attempts: 1,
+        seconds: 2.1,
+      });
+    }
+    const item = {
+      model: "gpt-6.3-astra",
+      profile: "Astra",
+      time: new Date().toISOString(),
+      kind: "追问",
+    };
+    mock.push(
+      {
+        ...item,
+        seconds: 5.5,
+        status: "成功",
+        usage: { prompt: 881, completion: 654, total: 1535, estimated: true },
+        attempts: 2,
+      },
+      { ...item, seconds: 0.75, status: "失败", failure: "429", attempts: 3 },
+      { ...item, seconds: 99, status: "已中止", attempts: 1, kind: "AI总结" },
+    );
+    window.pywebview.api.statistics = () => mock;
+  });
+  await click("statsRefresh");
+  await page.waitForSelector(".bar");
+  assert.deepEqual(
+    await page
+      .locator(".stats strong")
+      .allTextContents()
+      .then((v) => [v[0], v[2], v[3]]),
+    ["12", "90.9%", "2.3 s"],
+  );
   await shot("console");
+  await page.selectOption("#range", "1");
+  assert.equal(await page.locator(".bar").count(), 24);
+  await page.selectOption(
+    "#modelStats",
+    JSON.stringify(["Astra", "gpt-6.3-astra"]),
+  );
+  assert.deepEqual(await page.locator(".stats strong").allTextContents(), [
+    "3",
+    "≈1,535",
+    "50%",
+    "3.1 s",
+  ]);
+  await page.selectOption("#statusFilter", "失败");
+  assert.equal(await page.locator("#recentUsage tbody tr").count(), 1);
+  assert.match(await page.innerText("#entries"), /429/);
+  await page.selectOption("#kind", "AI总结");
+  await page.waitForSelector("#recentUsage .empty");
+  await page.selectOption("#statusFilter", "已中止");
+  assert.equal(await page.locator("#recentUsage tbody tr").count(), 1);
+  await page.setViewportSize({ width: 890, height: 620 });
+  await shot("console-compact");
+  await page.setViewportSize({ width: 1360, height: 850 });
   await click("home");
   assert.equal(await page.inputValue("#draft"), "测试草稿");
   await click("theme");
   assert.equal(await page.locator("#appearance option").count(), 4);
+  await page.uncheck("#warnTemporary");
   await page.selectOption("#appearance", "深色");
   await page.fill("#transparency", "82");
   await page.fill("#blur", "9");
@@ -174,6 +279,8 @@ try {
   await page.waitForSelector("dialog", { state: "hidden" });
   await click("theme");
   assert.equal(await page.inputValue("#transparency"), "82");
+  assert.equal(await page.isChecked("#warnTemporary"), false);
+  assert.equal(await page.evaluate(() => window.prepareExit()), "ready");
   assert.equal(await page.inputValue("#blur"), "9");
   await page.fill("#blur", "1");
   await page.click("#back");
@@ -190,11 +297,34 @@ try {
   await shot("small");
   await click("settings");
   await shot("settings");
-  await page.click("dialog summary");
+  await page.fill("#base", "https://example.org/v1/responses");
+  assert.equal(await page.inputValue("#apiFormat"), "responses");
+  assert.match(await page.innerText(".endpoint"), /v1\/responses$/);
+  assert.equal(await page.isVisible("#visionResponses"), false);
+  await page.fill("#base", "https://example.org/v1");
+  await page.selectOption("#apiFormat", "chat");
+  await page.check("#stream");
+  await page.check("#streamUsage");
+  await page.uncheck("#stream");
+  await page.check("#noRetry");
+  await page.click('[data-pref="chat"] #modelName');
+  await page.click('[data-act="prefTab"][data-val=modes]');
+  await page.waitForSelector("#keyword");
+  await page.click('[data-act="prefTab"][data-val=safety]');
+  await page.check("#protectKeys");
+  await page.click('[data-act="prefTab"][data-val=images]');
   await page.fill("#imgBase", "https://images.example.org/v1");
   await page.fill("#imgModel", "demo");
   await page.click("dialog .primary");
   await page.waitForSelector("dialog", { state: "hidden" });
+  await click("settings");
+  assert(await page.isChecked("#noRetry"));
+  await page.click('[data-act="prefTab"][data-val=safety]');
+  assert(await page.isChecked("#protectKeys"));
+  await page.uncheck("#protectKeys");
+  await page.click("dialog .primary");
+  await page.waitForSelector("#dialog-error:not(:empty)");
+  await page.click("#back");
   await page.check("#batch");
   await page.fill("#draft", "PID\nLED");
   await click("send");
@@ -231,6 +361,20 @@ try {
   await page.setInputFiles("#upload", file);
   await page.waitForSelector(".vision img");
   assert.equal(await page.isChecked("#compress"), false);
+  await page.fill("#draft", "Keep my draft");
+  await click("viewImage");
+  await page.click(".imageZoom img");
+  await page.waitForSelector(".imageZoom.actual");
+  assert.equal(
+    await page.locator(".imageZoom img").evaluate((el) => el.naturalWidth),
+    4096,
+  );
+  await page.keyboard.press("Escape");
+  await click("removeImage");
+  assert.equal(await page.locator(".vision img").count(), 0);
+  assert.equal(await page.inputValue("#draft"), "Keep my draft");
+  await page.setInputFiles("#upload", file);
+  await page.waitForSelector(".vision img");
   await page.check("#compress");
   assert.match(await page.innerText("#imageInfo"), /2048 × 256/);
   await page.uncheck("#compress");
@@ -268,6 +412,11 @@ try {
   await page.waitForSelector(".pinned", { state: "hidden" });
   await page.reload();
   await page.waitForSelector("#draft");
+  await page.selectOption("#model", "Astra");
+  await page.selectOption("#model", "");
+  await page.waitForFunction(
+    () => document.querySelector("#model").value === "默认接口",
+  );
   await page.selectOption("#model", "Astra");
   await page.click("[data-val=detailed]");
   await page.click("[data-val=vision]");
@@ -311,6 +460,116 @@ try {
   await click("stop");
   await page.waitForSelector("[data-act=retry]");
   assert.equal(await page.evaluate(() => window.count), 1);
+  await page.evaluate(() => {
+    window.more = [];
+    window.pywebview.api.ask = async (id, profile, opts, items) => {
+      const text = items.at(-1).content;
+      window.more.push(text);
+      if (window.more.length === 1)
+        return { error: "断流", partial: "只收到这半句", model: "test" };
+      return {
+        answer: "完整回答 " + text,
+        usage: { total: 12 },
+        seconds: 1,
+        model: "test",
+      };
+    };
+  });
+  await click("resume");
+  await page.waitForSelector(".incomplete");
+  assert.match(await page.innerText(".incomplete"), /只收到这半句/);
+  assert.deepEqual(await page.evaluate(() => more), ["one", "two"]);
+  await page.waitForSelector("[data-act=resume]");
+  await click("resume");
+  await page.waitForSelector("[data-act=saveBatch]");
+  assert.deepEqual(await page.evaluate(() => more), ["one", "two", "one"]);
+  assert.equal(await page.locator(".incomplete").count(), 0);
+  await page.fill("#follow", "单独追问");
+  await click("send");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".answerMeta").length === 2,
+  );
+  await shot("batch");
+  const n = await page.evaluate(() => saves.length);
+  await click("saveBatch");
+  await page.uncheck(".batchList label:first-child input");
+  await page.selectOption("#batchFormat", "txt");
+  await page.selectOption("#batchStyle", "full");
+  await page.click("dialog footer .primary");
+  await page.waitForSelector("dialog", { state: "hidden" });
+  assert.equal(await page.evaluate(() => saves.length), n + 1);
+  assert.deepEqual(
+    await page.evaluate(() => [
+      saves.at(-1)[0][0].content,
+      saves.at(-1)[0].length,
+      saves.at(-1)[1],
+      saves.at(-1)[2],
+    ]),
+    ["two", 2, "full", "txt"],
+  );
+  assert.equal(await page.evaluate(() => more.length), 4);
+  await click("new");
+  await page.check("#batch");
+  await page.fill("#draft", "1. PWM\n2) LED\n3.3V 电源\n-5V");
+  await click("send");
+  await page.waitForFunction(() => window.more.length === 8);
+  assert.deepEqual(await page.evaluate(() => more.slice(-4)), [
+    "PWM",
+    "LED",
+    "3.3V 电源",
+    "-5V",
+  ]);
+  await click("latest");
+  await page.waitForSelector("[data-act=readSaved]");
+  await click("readSaved");
+  await page.waitForSelector(".reader");
+  await click("home");
+  await click("pin");
+  await page.click("dialog footer .primary");
+  await page.waitForSelector(".pinned");
+  await page.fill("#follow", "草稿最后的字");
+  assert.equal(await page.evaluate(() => window.prepareExit()), "temporary");
+  assert.equal(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("pins"))[0].items[0].draft,
+    ),
+    "草稿最后的字",
+  );
+  // Editing a different provider must not silently reroute existing questions.
+  const selected = await page.inputValue("#model");
+  const other = selected === "Astra" ? "默认接口" : "Astra";
+  await click("settings");
+  await page.selectOption("#profile", other);
+  await page.fill("#profileName", "另一个接口");
+  await page.click("[data-act=prefTab][data-val=modes]");
+  assert.ok(
+    (await page.locator("#keyword option").allTextContents()).includes(
+      "另一个接口",
+    ),
+  );
+  await page.click("dialog footer .primary");
+  await page.waitForSelector("dialog", { state: "hidden" });
+  assert.equal(await page.inputValue("#model"), selected);
+  await click("settings");
+  await page.selectOption("#profile", "另一个接口");
+  await page.fill("#secret", "synthetic-only");
+  await page.fill("#base", "https://second.example.org/v1");
+  assert.equal(await page.inputValue("#secret"), "");
+  await page.click("#useProfile");
+  await page.click("dialog footer .primary");
+  await page.waitForSelector("dialog", { state: "hidden" });
+  assert.equal(await page.inputValue("#model"), "另一个接口");
+  await click("settings");
+  await page.click("#remove");
+  await page.click("dialog footer .primary");
+  await page.waitForSelector("dialog", { state: "hidden" });
+  assert.equal(await page.inputValue("#model"), "");
+  await page.fill("#follow", "不应转发给其他模型");
+  const lastCount = await page.evaluate(() => more.length);
+  await click("send");
+  assert.equal(await page.evaluate(() => more.length), lastCount);
+  await page.selectOption("#model", selected);
+  assert.equal(await page.inputValue("#model"), selected);
   assert.deepEqual(errors, []);
   console.log("Desktop interaction checks passed");
 } finally {

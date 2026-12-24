@@ -1,0 +1,580 @@
+/* Local graph and relation inspector */
+:root {
+  --graph-doc: #465bd9;
+  --graph-tag: #087f7a;
+  --graph-term: #ad6514;
+  --graph-folder: #8851bf;
+  --graph-mention: #a06b37;
+  --graph-link: #5269d4;
+  --graph-manual: #0f948f;
+  --graph-grid: #dfe5f378;
+}
+:root:not([data-theme="浅色"]) {
+  --graph-doc: #9bb4ff;
+  --graph-tag: #52d9c6;
+  --graph-term: #ffbd65;
+  --graph-folder: #c4a0f7;
+  --graph-mention: #d49f65;
+  --graph-link: #91adff;
+  --graph-manual: #50c6cc;
+  --graph-grid: #adc6eb15;
+}
+main.graph {
+  overflow: hidden;
+}
+.graphView {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.mapToolbar {
+  padding: 14px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  z-index: 3;
+}
+.mapToolbar .search {
+  padding: 8px 12px;
+}
+.mapToolbar button,
+.nodeActions button {
+  font-size: 13px;
+  gap: 6px;
+}
+.mapToolbar select {
+  max-width: min(180px, 18vw);
+  font-size: 13px;
+}
+.mapFind,
+.layerControl {
+  position: relative;
+}
+#mapResults,
+.mapFilters {
+  position: absolute;
+  top: calc(100% + 8px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 12px 38px #0f28431c;
+  padding: 8px;
+  max-height: min(420px, 65vh);
+  overflow: auto;
+}
+#mapResults {
+  width: min(470px, 100%);
+  min-width: 220px;
+}
+.mapFilters {
+  right: 0;
+  width: 232px;
+  padding: 15px;
+  overscroll-behavior: contain;
+}
+.mapFilters .row {
+  margin: 9px 0;
+}
+.mapFilters small {
+  display: block;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.lineSample {
+  width: 35px;
+  height: 0;
+  border-top: 2px solid currentColor;
+}
+.lineSample.link {
+  color: var(--graph-link);
+}
+.lineSample.manual {
+  color: var(--graph-manual);
+}
+.lineSample.tag {
+  color: var(--graph-tag);
+}
+.lineSample.term,
+.lineSample.mention {
+  color: var(--graph-term);
+  border-top-style: dashed;
+}
+.lineSample.folder {
+  color: var(--graph-folder);
+}
+.mapBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+.canvasWrap {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(var(--graph-grid) 0.9px, transparent 0.9px) 0 0/21px 21px,
+    var(--surface);
+}
+#map {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+  outline-offset: -3px;
+  outline-color: var(--active);
+}
+.mapStatus {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  pointer-events: none;
+}
+.mapStatus .row {
+  gap: 12px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border-radius: 9px;
+  padding: 3px 6px;
+}
+.mapStatus small {
+  font-size: 12px;
+}
+.mapStatus button,
+.mapStatus select {
+  font-size: 13px;
+  pointer-events: auto;
+  padding: 5px 8px;
+}
+.mapNotice:not([hidden]),
+.layingOut::after {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--muted);
+}
+.layingOut::after {
+  content: "…";
+  font-size: 32px;
+  pointer-events: none;
+}
+.mapEmpty {
+  max-width: 480px;
+  text-align: center;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.mapEmpty > svg.lucide {
+  width: 52px;
+  height: 52px;
+  color: var(--active);
+  margin-bottom: 14px;
+}
+.mapEmpty h2 {
+  font-size: 19px;
+  color: var(--text);
+}
+.mapEmpty p {
+  margin: 10px 0 24px;
+}
+.mapEmpty .row {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.mapEmpty > button {
+  margin: 0 auto;
+}
+.mapNotice:not([hidden]) ~ .mapZoom,
+.mapNotice:not([hidden]) ~ .legendWrap {
+  display: none;
+}
+.nodeTip {
+  position: absolute;
+  max-width: min(360px, 90%);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  background: #1a233de8;
+  color: #fff;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  box-shadow: var(--shadow);
+}
+.mapZoom {
+  position: absolute;
+  bottom: 17px;
+  right: 17px;
+  padding: 4px;
+  border-radius: 12px;
+  gap: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+}
+.mapZoom .zoomPercent {
+  font-size: 12px;
+  min-width: 48px;
+  padding: 6px;
+}
+.mapZoom [data-act="fit"].icon {
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  margin-left: 3px;
+}
+.legendWrap {
+  position: absolute;
+  bottom: 22px;
+  left: 18px;
+  pointer-events: none;
+}
+.mapLegend {
+  display: flex;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 12px;
+  background: color-mix(in srgb, var(--surface) 93%, transparent);
+  border-radius: 9px;
+  padding: 7px;
+}
+.mapLegend span,
+.linkSource {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.mapDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--graph-doc);
+}
+.mapDot.tag {
+  background: transparent;
+  border: 2.5px solid var(--graph-tag);
+}
+.mapDot.term {
+  background: var(--graph-term);
+  transform: rotate(45deg);
+  border-radius: 1px;
+}
+.mapDot.folder {
+  background: var(--graph-folder);
+  border-radius: 2px;
+}
+.inspector {
+  width: clamp(265px, 23vw, 355px);
+  flex: none;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0 17px 18px;
+}
+.infoTitle {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  padding: 13px 0 9px;
+  font-size: 15px;
+  border-bottom: 1px solid var(--line);
+}
+.mapGuide {
+  background: linear-gradient(120deg, var(--soft), var(--fade));
+  border-radius: 13px;
+  padding: 17px;
+  margin-top: 16px;
+}
+.mapGuide > svg.lucide {
+  width: 27px;
+  height: 27px;
+  color: var(--active);
+}
+.mapGuide h3 {
+  font-size: 15px;
+  margin: 5px 0;
+}
+.mapGuide p,
+.mapHelp p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.mapHelp {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 16px;
+}
+.mapHelp p {
+  margin: 6px 0;
+}
+.mapHelp [data-act="exampleNotes"] {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.reviewNotes {
+  margin-top: 14px;
+}
+.reviewNotes > .row {
+  gap: 6px;
+}
+.reviewNotes > .row button {
+  border: 1px solid var(--line);
+  padding: 6px 9px;
+  font-size: 12px;
+  gap: 7px;
+}
+.reviewNotes > .row button b {
+  color: var(--active);
+}
+.reviewNotes > .row button.on {
+  background: var(--soft);
+  border-color: var(--active);
+  color: var(--active);
+}
+.mapWarnings {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.mapWarnings summary {
+  color: var(--graph-term);
+}
+.nodeDetails {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.nodeDetails h2 {
+  font-size: 19px;
+  line-height: 1.4;
+  margin: 8px 0;
+}
+.nodeDetails .tags {
+  margin-top: 10px;
+  gap: 5px;
+}
+.nodeDetails .tags button {
+  padding: 2px 7px;
+  font-size: 12px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nodeActions {
+  margin-top: 15px;
+  gap: 6px;
+}
+.nodeActions [data-act="askKeyword"] {
+  color: var(--active);
+  background: var(--soft);
+}
+.nodeActions button {
+  padding: 7px 10px;
+}
+.nodeActions button:last-child:not(.primary):not(.soft) {
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.nodeSymbol {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--graph-doc);
+  background: var(--soft);
+}
+.nodeSymbol.tag {
+  color: var(--graph-tag);
+  background: color-mix(in srgb, var(--graph-tag) 11%, transparent);
+}
+.nodeSymbol.term {
+  color: var(--graph-term);
+  background: color-mix(in srgb, var(--graph-term) 11%, transparent);
+}
+.nodeSymbol.folder {
+  color: var(--graph-folder);
+  background: color-mix(in srgb, var(--graph-folder) 11%, transparent);
+}
+.nodeSymbol svg.lucide,
+.relationGroup svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.relationGroup h4 {
+  padding: 0 5px;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 19px 0 6px;
+}
+.nodeItem {
+  text-align: left;
+  justify-content: flex-start;
+  max-width: 100%;
+  width: 100%;
+  font-size: 13px;
+  padding: 9px 6px;
+}
+.nodeItem small,
+:is(#linkResults, #routeResults) small,
+.unresolved small {
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.relationRow {
+  gap: 3px;
+}
+.relationRow:hover {
+  background: var(--fade);
+  border-radius: 9px;
+}
+.relationRow .icon {
+  opacity: 0.65;
+}
+.relationRow .icon:hover,
+.relationRow .icon:focus-visible {
+  opacity: 1;
+}
+.relationGroup details {
+  margin: 5px 0;
+  border: none;
+  padding: 0;
+}
+.relationGroup summary {
+  font-size: 12px;
+  padding: 5px;
+}
+.unresolved button,
+.moreLinks {
+  width: 100%;
+  text-align: left;
+  padding: 7px 6px;
+  font-size: 13px;
+}
+.unresolved button svg,
+.moreLinks {
+  color: var(--active);
+}
+.moreLinks {
+  font-size: 12px;
+}
+.fromLink {
+  overflow-wrap: anywhere;
+}
+.smallEmpty {
+  font-size: 13px;
+  line-height: 1.8;
+  padding: 20px 5px;
+}
+.linkSource {
+  padding: 8px 10px;
+  color: var(--active);
+  background: var(--soft);
+  border-radius: 8px;
+}
+:is(#linkResults, #routeResults) {
+  max-height: min(42vh, 375px);
+  min-height: 60px;
+}
+:is(#linkResults, #routeResults) label {
+  padding: 9px;
+  margin-bottom: 3px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+:is(#linkResults, #routeResults) label:has(:checked) {
+  background: var(--soft);
+  color: var(--active);
+}
+:is(#linkResults, #routeResults) label:hover {
+  background: var(--fade);
+}
+:is(#linkResults, #routeResults) input[type="radio"] {
+  cursor: pointer;
+  accent-color: var(--solid);
+}
+@media (max-width: 1140px) {
+  .mapToolbar {
+    padding: 11px 14px;
+  }
+  .mapLegend {
+    gap: 9px;
+  }
+  .mapZoom {
+    bottom: 12px;
+    right: 12px;
+  }
+  .legendWrap {
+    bottom: 16px;
+    left: 10px;
+  }
+  .inspector {
+    padding: 0 12px 12px;
+  }
+}
+@media (max-width: 1049px) {
+  .inspector {
+    width: clamp(222px, 30vw, 280px);
+  }
+  .mapStatus {
+    left: 7px;
+    top: 5px;
+  }
+  .mapStatus .row {
+    gap: 5px;
+  }
+  .mapBody:has(.inspector:not([hidden])) .legendWrap {
+    display: none;
+  }
+  .mapToolbar button {
+    padding: 8px;
+  }
+  .mapToolbar .icon {
+    padding: 7px;
+  }
+}
+.nodeActions [data-act="linkDoc"],
+.nodeActions [data-act="findPath"] {
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.routeStep {
+  background: var(--fade);
+  border-radius: 10px;
+  padding: 2px 6px;
+  gap: 3px;
+}
+.routeStep .nodeItem {
+  flex: 1;
+  min-width: 0;
+}
+.routeStep .icon {
+  color: var(--active);
+}
+.pathEdge {
+  font-size: 12px;
+  padding: 7px 20px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.pathEdge.mention,
+.pathEdge.term {
+  color: var(--graph-term);
+}
+.pathActions {
+  margin-top: 15px;
+}
+.pathActions button {
+  font-size: 13px;
+  padding: 6px 10px;
+}
+#routeResults input {
+  width: auto;
+}

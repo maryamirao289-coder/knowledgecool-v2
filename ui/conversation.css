@@ -1,0 +1,214 @@
+.conversation {
+  position: relative;
+  overflow: hidden;
+}
+.toolbar {
+  flex: none;
+  gap: 8px;
+}
+.toolbar .danger:not(.soft) {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 36%, var(--line));
+  background: var(--surface);
+}
+.toolbar .danger:not(.soft):hover {
+  color: white;
+  background: #b93850;
+}
+.toolbar button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.toolStatus {
+  font-size: 12px;
+}
+.batchActions {
+  padding: 7px 22px;
+  border-bottom: 1px solid var(--line);
+  gap: 8px;
+}
+.batchActions button {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.batchList {
+  max-height: 42vh;
+}
+.batchList label {
+  padding: 7px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.batchList label:has(:checked) {
+  background: var(--soft);
+  color: var(--active);
+  margin-bottom: 2px;
+}
+.batchList label:has(:disabled) {
+  opacity: 0.6;
+}
+.batchList input {
+  flex: none;
+}
+.savedNotes {
+  gap: 5px;
+  margin-top: 14px;
+}
+.savedNote {
+  padding: 5px 9px;
+  color: var(--active);
+  font-size: 13px;
+}
+.savedNote svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.chatSummary {
+  padding: 17px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.chatSummary summary {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.chatSummary article {
+  margin-top: 16px;
+}
+.incomplete {
+  margin: 17px 0;
+  background: var(--surface);
+  padding: 16px 20px;
+  border-radius: 14px;
+  border: 1px dashed var(--line);
+}
+.incomplete > .row {
+  color: var(--graph-term);
+}
+.incomplete article {
+  margin: 13px 0;
+}
+.paper .error {
+  padding: 12px 16px;
+  border-left: 3px solid var(--red);
+  background: color-mix(in srgb, var(--red) 5%, var(--surface));
+  margin: 12px 0;
+}
+.scrollEnd {
+  position: absolute;
+  right: 2%;
+  bottom: 158px;
+  background: var(--surface);
+  color: var(--active);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  box-shadow: 0 4px 16px #18295429;
+  padding: 10px;
+}
+.reply {
+  flex: none;
+}
+.photoPreview {
+  max-width: 100%;
+  margin-left: auto;
+  cursor: zoom-in;
+  padding: 0;
+}
+.photoPreview .attachment {
+  max-width: min(540px, 68vw);
+  border-radius: 10px;
+}
+.photoPreview:has(.graphic) {
+  width: 100%;
+}
+dialog:has(.imageZoom) {
+  width: min(1200px, 94vw);
+}
+.imageZoom {
+  max-height: 65vh;
+  text-align: center;
+}
+.imageZoom img {
+  max-width: 100%;
+  max-height: 62vh;
+  cursor: zoom-in;
+}
+.imageZoom.actual img {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+@media (max-width: 1100px) {
+  .toolbar {
+    padding: 9px 14px;
+    gap: 5px;
+  }
+  .toolbar button {
+    gap: 5px;
+    padding: 5px 8px;
+  }
+  .toolbar strong,
+  .toolbar select {
+    max-width: 175px;
+  }
+  .scrollEnd {
+    right: 3%;
+    bottom: 145px;
+  }
+  .batchActions {
+    padding: 4px 15px;
+  }
+}
+@media (max-height: 685px) {
+  .reply {
+    padding: 8px 13px;
+    margin-bottom: 10px;
+  }
+  .reply textarea {
+    line-height: 1.55;
+  }
+  .reply .preferences {
+    margin-top: 2px;
+  }
+  .scrollEnd {
+    bottom: 124px;
+  }
+  .paper {
+    padding: 10px 0 30px;
+  }
+}
+body[style*="background-image"] .paper {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  padding: 10px 22px 25px;
+  border-radius: 16px;
+  margin: 18px auto;
+}
+body[style*="background-image"] :is(.toolbar, .batchActions) {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+}
+.photoActions img {
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  max-width: 178px;
+}
+.photoActions .icon {
+  align-self: flex-start;
+  padding: 4px;
+}
+.toolbar #jumpTurn {
+  max-width: min(15vw, 175px);
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.toolbar:has(#jumpTurn) #items {
+  max-width: min(18vw, 200px);
+}
+.paper article {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+.paper article#partial,
+.paper article#summary {
+  content-visibility: visible;
+}

@@ -9,7 +9,7 @@ import urllib.request
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from .chat import NoRedirect, endpoint
+from .chat import NoRedirect, endpoint, usage_from_payload
 from .transport import Control
 
 STYLES = {
@@ -83,8 +83,11 @@ def generate(profile, source, style, custom, language, root, control=None):
     )
     opener = urllib.request.build_opener(NoRedirect, *control.handlers())
     try:
+        control.check()
+        control.attempts = 1
         with opener.open(req, timeout=240) as response:
-            item = json.loads(response.read(30 * 1024 * 1024))["data"][0]
+            payload = json.loads(response.read(30 * 1024 * 1024))
+            item = payload["data"][0]
         if item.get("b64_json"):
             raw, fmt = image_bytes(item["b64_json"])
         else:
@@ -117,5 +120,6 @@ def generate(profile, source, style, custom, language, root, control=None):
         out.write(raw)
     return {
         "name": path.name,
+        "usage": usage_from_payload(payload) or {},
         "image": f"data:image/{fmt};base64," + base64.b64encode(raw).decode(),
     }

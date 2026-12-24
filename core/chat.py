@@ -13,6 +13,10 @@ from .transport import Control
 
 
 def response_text_from_payload(payload: dict) -> str:
+    if not isinstance(payload, dict):
+        raise TypeError("接口返回格式不兼容，请检查模型接口")
+    if isinstance(payload.get("output_text"), str) and payload["output_text"].strip():
+        return payload["output_text"].strip()
     if payload.get("output"):
         text = "".join(
             p.get("text", "")
@@ -34,6 +38,8 @@ def response_text_from_payload(payload: dict) -> str:
                 if isinstance(item, dict) and item.get("text"):
                     parts.append(str(item["text"]))
             return "".join(parts).strip()
+        if isinstance(choices[0].get("text"), str):
+            return choices[0]["text"].strip()
     # A few OpenAI-compatible gateways expose a text field instead.
     if isinstance(payload.get("text"), str):
         return payload["text"].strip()
@@ -85,9 +91,20 @@ def usage_from_payload(payload: dict):
     total = usage.get("total_tokens")
     if prompt is None and completion is None and total is None:
         return None
-    prompt = int(prompt or 0)
-    completion = int(completion or 0)
-    total = int(total if total is not None else prompt + completion)
+    if any(
+        value is not None
+        and (isinstance(value, bool) or not isinstance(value, (int, float, str)))
+        for value in (prompt, completion, total)
+    ):
+        return None
+    try:
+        prompt = int(prompt or 0)
+        completion = int(completion or 0)
+        total = int(total if total is not None else prompt + completion)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if min(prompt, completion, total) < 0:
+        return None
     return {
         "prompt": prompt,
         "completion": completion,
@@ -181,19 +198,39 @@ def endpoint(base):
     if (
         url.scheme not in ("http", "https")
         or not url.hostname
-        or url.username
+        or url.username is not None
+        or any(char.isspace() or ord(char) < 32 for char in base)
+        or "\\" in base
         or url.query
         or url.fragment
     ):
         raise ValueError("请输入有效的 HTTP(S) API 地址，不含密钥或查询参数")
+    try:
+        if url.port == 0:
+            raise ValueError()
+    except ValueError:
+        raise ValueError("API 地址的端口无效") from None
     if base.endswith("/chat/completions"):
         return base
-    return base + "/chat/completions"
+    return base.removesuffix("/responses") + "/chat/completions"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
+
+
+def _incomplete(payload):
+    return payload.get("status") in (
+        "incomplete",
+        "failed",
+        "cancelled",
+        "in_progress",
+        "queued",
+    ) or any(
+        choice.get("finish_reason") in {"length", "content_filter"}
+        for choice in payload.get("choices") or []
+    )
 
 
 def read_answer(response, progress):
@@ -204,35 +241,89 @@ def read_answer(response, progress):
         raw = response.read().decode("utf-8-sig").strip()
         if not raw:
             raise http.client.IncompleteRead(b"")
-        if not raw.startswith("data:"):
+        if not raw.startswith(("data:", "event:", ":")):
             try:
                 data = json.loads(raw)
             except ValueError:
                 raise ValueError(
                     "返回内容不是 JSON，请核对地址（常见为 /v1）和 Chat Completions 兼容性"
                 )
+            if not isinstance(data, dict):
+                raise TypeError("接口返回格式不兼容，请检查模型接口")
             if data.get("error"):
                 raise ValueError("接口返回错误，请检查模型名称、额度及权限")
+            if _incomplete(data):
+                try:
+                    progress(response_text_from_payload(data))
+                except ValueError:
+                    pass
+                raise ValueError("接口提前结束了回答，请检查输出长度或服务限制")
             return response_text_from_payload(data), usage_from_payload(data)
         response = raw.encode().splitlines()
-    text, usage, complete = "", None, False
+    text, usage, complete, responses = "", None, False, False
     for line in response:
         line = line.decode("utf-8-sig").strip()
         if not line.startswith("data:"):
             continue
         if line[5:].strip() == "[DONE]":
-            complete = True
+            if not responses:
+                complete = True
             break
-        chunk = json.loads(line[5:])
-        if chunk.get("error"):
+        if not line[5:].strip():
+            continue
+        try:
+            chunk = json.loads(line[5:])
+        except ValueError:
+            raise ValueError("流式数据格式异常，请检查接口或关闭流式显示") from None
+        if not isinstance(chunk, dict):
+            raise TypeError("接口返回格式不兼容，请检查模型接口")
+        event = chunk.get("type")
+        if chunk.get("error") or event in (
+            "error",
+            "response.failed",
+            "response.cancelled",
+        ):
             raise ValueError("生成中断，请检查模型与接口状态")
+        if isinstance(event, str) and event.startswith("response."):
+            responses = True
+            if event == "response.output_text.delta":
+                delta = chunk.get("delta")
+                if not isinstance(delta, str):
+                    raise TypeError("接口返回格式不兼容，请检查模型接口")
+                text += delta
+                if delta:
+                    progress(text)
+            elif event in ("response.completed", "response.incomplete"):
+                final = chunk.get("response") or {}
+                try:
+                    answer = response_text_from_payload(final)
+                except ValueError:
+                    answer = ""
+                if answer and answer != text.strip():
+                    text = answer
+                    progress(text)
+                if event == "response.incomplete" or _incomplete(final):
+                    raise ValueError("接口提前结束了回答，请检查输出长度或服务限制")
+                usage = usage_from_payload(final) or usage
+                complete = True
+                break
+            continue
         usage = usage_from_payload(chunk) or usage
-        for choice in chunk.get("choices") or []:
-            delta = (choice.get("delta") or {}).get("content") or ""
+        for choice in (chunk.get("choices") or [])[:1]:
+            part = choice.get("delta") or choice.get("message") or {}
+            delta = part.get("content") or choice.get("text") or ""
+            if isinstance(delta, list):
+                delta = "".join(
+                    item.get("text", "") for item in delta if isinstance(item, dict)
+                )
+            if not isinstance(delta, str):
+                raise TypeError("接口返回格式不兼容，请检查模型接口")
             text += delta
             if delta:
                 progress(text)
             complete |= bool(choice.get("finish_reason"))
+        if _incomplete(chunk):
+            raise ValueError("接口提前结束了回答，请检查输出长度或服务限制")
     if not complete:
         raise http.client.IncompleteRead(b"")
     return text.strip(), usage
@@ -254,7 +345,14 @@ def generate(profile, messages, progress, open_url=None, control=None):
         "messages": messages,
         "stream": profile.get("stream", False),
     }
-    if vision and profile.get("vision_responses"):
+    if body["stream"] and profile.get("stream_usage"):
+        body["stream_options"] = {"include_usage": True}
+    responses = profile.get("api_format") == "responses" or (
+        "api_format" not in profile
+        and not profile.get("vision_responses")
+        and profile["base_url"].strip().rstrip("/").endswith("/responses")
+    )
+    if responses or (vision and profile.get("vision_responses")):
         url = (
             url.removesuffix("/chat/completions").removesuffix("/responses")
             + "/responses"
@@ -275,20 +373,29 @@ def generate(profile, messages, progress, open_url=None, control=None):
             "model": profile["model"],
             "input": inputs,
             "store": False,
-            "stream": False,
+            "stream": bool(responses and profile.get("stream")),
         }
     open_url = (
         open_url or urllib.request.build_opener(NoRedirect, *control.handlers()).open
     )
-    attempts = 1 if vision else 3
+    attempts = 1 if vision or profile.get("no_retry") else 3
+    received = False
+
+    def publish(text):
+        nonlocal received
+        control.check()
+        received |= bool(text)
+        progress(text)
+
     for attempt in range(1, attempts + 1):
         control.check()
+        control.attempts = attempt
         try:
             req = urllib.request.Request(
                 url, json.dumps(body, ensure_ascii=False).encode(), headers
             )
             with open_url(req, timeout=300 if vision else 120) as response:
-                answer, usage = read_answer(response, progress)
+                answer, usage = read_answer(response, publish)
             control.check()
             if not answer:
                 raise ValueError("未收到正文，请核对模型和接口格式")
@@ -300,9 +407,10 @@ def generate(profile, messages, progress, open_url=None, control=None):
         except urllib.error.HTTPError as exc:
             with exc:
                 try:
-                    detail = json.loads(exc.read(4096))["error"]["message"][:240]
+                    detail = str(json.loads(exc.read(4096))["error"]["message"])
                     if key:
                         detail = detail.replace(key, "***")
+                    detail = detail[:240]
                 except (
                     ValueError,
                     KeyError,
@@ -317,10 +425,14 @@ def generate(profile, messages, progress, open_url=None, control=None):
                 raise ValueError(f"HTTP {exc.code} · {detail}") from None
         except (OSError, http.client.HTTPException) as exc:
             control.check()
+            if received:
+                raise ValueError("流式回答中断，已保留收到的部分，未自动重试") from None
             if vision:
                 raise ValueError(
                     f"识图连接中断或超时（{type(exc).__name__}），未自动重试。请检查中转接口的图片输入支持和超时设置。"
                 ) from None
+            if attempts == 1:
+                raise ValueError("接口超时或连接中断，未自动重试") from None
             if attempt == attempts:
                 raise ValueError(
                     f"接口超时或连接中断（{type(exc).__name__}），共尝试 3 次"

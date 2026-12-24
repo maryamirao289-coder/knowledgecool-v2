@@ -469,6 +469,57 @@ textarea {
 .examples button:hover {
   border-color: var(--active);
 }
+#quickNotes .exampleTitle {
+  margin-top: 22px;
+  margin-bottom: 4px;
+}
+#quickNotes .exampleTitle button {
+  font-size: 13px;
+  padding: 6px 8px;
+  color: var(--active);
+}
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.suggestions button {
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+}
+.suggestions svg {
+  color: var(--active);
+}
+.suggestions svg:last-child {
+  width: 15px;
+  color: var(--muted);
+}
+.suggestions button:hover {
+  background: var(--soft);
+  border-color: var(--active);
+}
+.suggestions .truncate {
+  display: block;
+}
+body[style*="background-image"] :is(.start .preferences, .start .exampleTitle) {
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+@media (max-width: 1100px) {
+  .suggestions {
+    gap: 6px;
+  }
+  .suggestions button {
+    padding: 8px;
+    gap: 6px;
+  }
+  .suggestions svg:last-child {
+    display: none;
+  }
+}
 .conversation {
   height: 100%;
 }

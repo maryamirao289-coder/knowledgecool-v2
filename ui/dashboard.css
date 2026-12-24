@@ -1,0 +1,226 @@
+.dash {
+  font-variant-numeric: tabular-nums;
+  padding-top: 24px;
+}
+.dashHeader h2 {
+  margin: 0;
+}
+.dashHeader select {
+  max-width: min(30vw, 310px);
+}
+.dashHeader select,
+.recent select {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.dash [data-act="statsRefresh"] {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.dash .live {
+  font-size: 13px;
+  min-height: 24px;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.stats {
+  margin: 14px 0 18px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.stats .card {
+  padding: 16px 19px;
+  border-radius: 16px;
+}
+.stats strong {
+  font-size: clamp(19px, 1.85vw, 29px);
+  margin-top: 5px;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.stats small {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.stats .row {
+  font-size: 13px;
+}
+.dash .usageChart {
+  overflow: visible;
+  padding: 17px 24px 20px;
+}
+.usageChart small {
+  font-size: 12px;
+}
+.usageChart .row {
+  gap: 16px;
+}
+.usageChart small.row {
+  gap: 6px;
+}
+.usageChart small i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.usageChart .in {
+  background: var(--solid);
+}
+.usageChart .out {
+  background: #23bdad;
+}
+.usageChart .unknown {
+  background: var(--muted);
+}
+:root[data-theme="森林"] .usageChart .out {
+  background: #98e6a8;
+}
+:root[data-theme="海蓝"] .usageChart .out {
+  background: #62cbff;
+}
+.usageChart .plot {
+  display: flex;
+  gap: 14px;
+  margin: 22px 8px 19px 0;
+  height: 112px;
+}
+.plot .scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  margin: -10px 0;
+  min-width: 24px;
+}
+.plot .bars {
+  display: flex;
+  flex: 1;
+  border-top: 1px dashed var(--line);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(
+    to bottom,
+    transparent calc(50% - 0.5px),
+    var(--line) 50%,
+    transparent calc(50% + 0.5px)
+  );
+}
+.plot .bar {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+.plot .bar:focus-visible,
+.plot .bar:hover {
+  outline: 0;
+  background: color-mix(in srgb, var(--soft) 65%, transparent);
+  border-radius: 6px 6px 0 0;
+}
+.plot .bar small {
+  position: absolute;
+  top: calc(100% + 5px);
+  font-size: 11px;
+}
+.plot .stacks {
+  width: min(30px, 62%);
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+.plot b {
+  flex: none;
+  min-height: 2px;
+}
+.plot b:last-child {
+  border-radius: 4px 4px 0 0;
+}
+.dash h3 {
+  font-size: 16px;
+}
+.dash td,
+.dash th {
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 11px 16px;
+}
+.dash td:not(:first-child),
+.dash th:not(:first-child) {
+  text-align: right;
+}
+.dash td strong,
+.dash td small {
+  display: block;
+  max-width: 225px;
+}
+.dash td strong {
+  font-weight: 600;
+}
+.dash td small {
+  font-size: 12px;
+}
+.dash td.quiet {
+  color: var(--muted);
+}
+.dash .usageHint {
+  margin: 10px 0 18px;
+  line-height: 1.5;
+}
+.recent > .row {
+  margin: 0 0 12px;
+}
+.recent h3 {
+  margin: 0;
+}
+#recentUsage :is(td, th):nth-child(2) {
+  text-align: left;
+}
+.dash .empty {
+  margin: 22px;
+  padding: 12px;
+}
+.dash .usageList {
+  scrollbar-width: thin;
+}
+body[style*="background-image"] .dash {
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+}
+@media (max-width: 1190px) {
+  .dash td,
+  .dash th {
+    padding: 10px 9px;
+  }
+  .dash td strong,
+  .dash td small {
+    max-width: 150px;
+  }
+  .stats .card {
+    padding: 14px;
+  }
+  .stats small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 980px) {
+  .stats .card {
+    padding: 11px;
+  }
+  .dash select {
+    max-width: 180px;
+  }
+  .dash td,
+  .dash th {
+    font-size: 12px;
+  }
+  .dash td strong,
+  .dash td small {
+    max-width: 120px;
+  }
+  .usageChart .plot {
+    height: 96px;
+    margin-right: 14px;
+  }
+}

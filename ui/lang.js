@@ -1,4 +1,297 @@
 const en = {
+  退出前提醒我未保存的临时会话: "Warn before closing unsaved temporary chats",
+  添加示例笔记: "Add sample notes",
+  打开电子入门示例: "Open electronics example",
+  添加并打开: "Add and open",
+  "从 PWM 到 PI 调节，跟着一盏灯读懂 8 篇相互关联的笔记。":
+    "Explore eight linked notes on how a light is controlled, from PWM to PI control.",
+  "将在当前文档目录新建「电子入门」文件夹，写入 8 个中文 Markdown 文件。已有同名文件夹时不会写入。无需 API。":
+    "This creates 8 Chinese Markdown notes in a new 电子入门 folder in your library. If the folder already exists, it will be left alone. No API is needed.",
+  "已存在「电子入门」文件夹或同名文件，未写入任何示例。":
+    "A file or folder named 电子入门 already exists. No sample files were written.",
+  孤立文档: "Unlinked notes",
+  引用待处理: "Broken or ambiguous",
+  重新布局: "Reset layout",
+  当前模型: "In use",
+  设为当前: "Use for chat",
+  "接口地址已改动，请重新填写密钥。":
+    "The API URL was changed. Re-enter the key.",
+  "文内查找  Ctrl F": "Find in note  Ctrl F",
+  文内查找: "Find in note",
+  "长文档已用原文打开。点击「预览」可排版全文，可能需要一些时间。":
+    "This long document opened as plain text. Select Preview to format it. This can take a while.",
+  使用指南: "Quick guide",
+  用关键词提问: "Ask as keyword",
+  "仅将名称带入新会话，确认后发送":
+    "Copy only the title into a new chat. Review it before sending.",
+  问答与追问: "Questions and follow-ups",
+  "在「模型管理」填写接口和模型。批量提问每行一题，选择某一题后可单独追问。":
+    "Choose an endpoint and model under Models. In a batch, enter one question per line. Each keeps its own follow-ups.",
+  把回答存成笔记: "Save answers as notes",
+  "保存最新回答和完整会话都在本机完成。AI 综合总结会把本题全部问答发给所选模型。":
+    "Saving the latest answer or full conversation is local. AI summaries send all turns of the selected question to your model.",
+  把笔记连起来: "Connect notes",
+  "在正文里写 [[占空比]]，或用 [[PWM#周期|查看周期]] 指向章节。单击图谱节点看关联，双击打开文档。虚线表示本地推测的关系。":
+    "Use [[Duty cycle]] or link to a section with [[PWM#Period|View period]]. Click a node to inspect it, double-click to read. Dashed lines show local suggestions.",
+  哪些内容会留下: "What stays on this PC",
+  "临时会话随窗口退出清除。常驻会话的问答和图片以明文保存在本机，导出的文档另行保留。控制台只记录用量等统计信息。":
+    "Temporary chats disappear when you exit. Pinned text and images are stored in plain text. Exports are separate. The console stores only usage and request metadata.",
+  发送或追问: "Send or follow up",
+  阅读历史: "Reading history",
+  切换图谱节点: "Select graph nodes",
+  打开所选节点: "Open selected node",
+  批量编辑标签: "Edit selected tags",
+  批量移动文档: "Move selected notes",
+  添加标签: "Add tags",
+  移除标签: "Remove tags",
+  "只修改指定标签，保留其他标签。": "Only the specified tags will change.",
+  "已在目标文件夹的文档会跳过。如遇同名文件，本次移动将取消。":
+    "Notes already in this folder are skipped. A name conflict cancels the whole move.",
+  已更新标签: "Tags updated",
+  移动完成: "Notes moved",
+  请至少填写一个标签: "Enter at least one tag",
+  "部分文档无法移回原处，请刷新并检查文件夹":
+    "Some notes could not be moved back. Refresh and check the folder.",
+  请选择一篇文档: "Select one note",
+  查看发送的图片: "View submitted image",
+  移除图片: "Remove image",
+  自动保存的会话: "Auto-saved chat",
+  跳到指定轮次: "Jump to a turn",
+  "导出当前图谱视野为 PNG": "Save the current graph view as PNG",
+  "请使用 PNG 文件名": "Use a PNG file name",
+  "目标文件已存在，请选择新的文件名":
+    "A file with that name already exists. Choose another name.",
+  接口配置: "API profile",
+  密钥保护: "Key storage",
+  "无法读取，请重新输入": "Key unavailable. Enter it again.",
+  "使用 Windows 账户保护本机 API 密钥":
+    "Protect local API keys with my Windows account",
+  "保存后，所有问答和生图接口的密钥均由 Windows DPAPI 保护。更换电脑或账户后可能需要重新填写。":
+    "After saving, Windows DPAPI protects both chat and image API keys. You may need to enter them again on a different computer or account.",
+  "密钥保护不包含常驻会话、笔记或之前的备份。请妥善保留原始密钥。":
+    "Pinned chats, notes and existing backups are outside this setting. Keep a separate secure copy of your keys.",
+  请确认是否使用明文保存密钥: "Confirm plain-text storage before saving",
+  保存全部设置后启用保护: "Protection takes effect when you save all settings.",
+  "确认关闭保护，改用明文保存密钥":
+    "Turn off protection and save my keys in plain text",
+  "当前密钥以明文保存在本机配置中。":
+    "API keys are saved locally in plain text.",
+  请求格式: "API format",
+  "请求流式 Token 统计": "Request token usage in streams",
+  "Windows 密钥保护已开启": "Windows key protection is enabled",
+  "Windows 无法读取部分接口的密钥。请使用原账户，或在模型管理中重新输入密钥。":
+    "Windows cannot read some API keys. Use the original account or re-enter them in Models.",
+  "Windows 密钥保护失败，未更改配置。":
+    "Windows key protection failed. Settings are unchanged.",
+  "手动选择的模型优先。新会话可从顶部模型列表恢复按模式选择。":
+    "A manual selection takes priority. In a new chat, restore automatic selection from the model list.",
+  查找路径: "Find path",
+  搜索目标笔记: "Find target note",
+  仅沿文档引用和手动关联查找: "Use references and manual links only",
+  "只在当前图谱里查找最短路径，引用关系可双向经过。":
+    "Find a shortest path on this graph. References can be followed in either direction.",
+  "当前范围内没有连通路径。请放宽筛选或添加关联。":
+    "No path in this view. Try more layers or add a link.",
+  显示路径: "Show path",
+  被正文提及: "Mentioned by",
+  关联路径: "Connection path",
+  退出路径: "Exit path",
+  "点击定位，点书本打开笔记": "Select to locate. Use the book to open a note.",
+  查看整条路径: "Fit path",
+  选择要查看的文档: "Select a document to open",
+  "本次选择不会改写原文。可编辑引用并指定完整路径。":
+    "This choice leaves the source intact. Edit the reference to specify a full path.",
+  补建引用目标: "Create missing note for",
+  自动重试: "Auto-retries",
+  重试: "Retries",
+  不含中止的请求: "Excludes stopped requests",
+  "成功率和平均耗时均排除主动中止。":
+    "Stopped requests are excluded from success rates and average duration.",
+  "部分旧记录缺少重试次数，+ 表示仅统计已知次数。":
+    "Some older records lack retry counts. + means known retries only.",
+  全部模型: "All models",
+  全部用途: "All purposes",
+  全部结果: "All results",
+  统计时间: "Time range",
+  "Token 趋势": "Token usage over time",
+  未分类: "Unclassified",
+  恢复按模式选择: "Restore mode defaults",
+  调用模型: "Chat model",
+  按模式选择: "Automatic selection",
+  当前会话模型: "Chat model",
+  本地已有笔记: "In your library",
+  全文搜索: "Search all text",
+  输入关键词时提示本地同名笔记和标签:
+    "Suggest local titles and tags in keyword mode",
+  禁用自动重试: "Disable automatic retries",
+  打开已存回答: "Open saved answer",
+  打开总结: "Open summary",
+  继续未完成: "Resume unfinished",
+  选题导出: "Export selected",
+  未完成的回答: "Partial answer",
+  "仅在本次会话中显示，不参与追问、总结或自动保存。":
+    "Kept in memory only. Excluded from follow-ups, summaries and auto-save.",
+  查看原图: "View image",
+  提问图片: "Attached image",
+  回到底部: "Scroll to bottom",
+  "每题另存一个本地文件，不调用模型。仅列出已有回答的问题。":
+    "Save one local file per answered question. No model request is sent.",
+  请至少选择一题: "Select at least one question",
+  已导出: "Exported",
+  导出: "Export",
+  单击图片切换实际大小与适应窗口:
+    "Click the image to toggle actual size and fit to window.",
+  关闭: "Close",
+  "接口返回格式不兼容，请检查模型接口":
+    "Incompatible response format. Check your endpoint.",
+  "API 地址的端口无效": "Invalid API port",
+  "接口提前结束了回答，请检查输出长度或服务限制":
+    "The provider ended the response early. Check the output and service limits.",
+  "流式数据格式异常，请检查接口或关闭流式显示":
+    "Malformed stream. Check the endpoint or disable streaming.",
+  "流式回答中断，已保留收到的部分，未自动重试":
+    "Stream interrupted. Received text kept, no automatic retry.",
+  "接口超时或连接中断，未自动重试":
+    "Connection timed out or dropped. No automatic retry.",
+  "未收到正文，请核对模型和接口格式":
+    "No answer received. Check the model and endpoint format.",
+  "接口返回网页，请检查 API 地址是否缺少 /v1 或指向登录页":
+    "The endpoint returned HTML. Check for a missing /v1 or a sign-in page.",
+  "接口返回错误，请检查模型名称、额度及权限":
+    "Check the model name, account balance and permissions.",
+  "生成中断，请检查模型与接口状态":
+    "Generation interrupted. Check the model and endpoint.",
+  用量记录写入失败: "Could not write usage statistics",
+  部分数据未载入: "Some data could not be loaded",
+  "配置文件无法读取。已使用临时默认设置，下次保存设置前会备份原文件。":
+    "Could not load settings. Using temporary defaults. The original file will be backed up before the next save.",
+  "无法读取标签和关联。原文仍可查看，请检查文档目录中的元数据文件。":
+    "Tags and links could not be read. The original notes are still available. Check the metadata file in the library folder.",
+  "部分常驻会话无法读取，已保留原文件。":
+    "Some pinned chats could not be opened. Their files have been kept.",
+  "自定义背景无法读取，已使用默认背景。":
+    "Could not load the wallpaper. Using the default background.",
+  "无法读取用量统计，已保留原文件。":
+    "Could not read usage statistics. The original file has been kept.",
+  知道了: "OK",
+  启动未完成: "Unable to start",
+  知识图谱: "Graph",
+  "查找笔记、标签或术语": "Find a note, tag or term",
+  筛选: "Filters",
+  显示关系: "Relationships",
+  文档引用: "Note links",
+  手动关联: "Manual links",
+  标签: "Tags",
+  正文提及: "Mentions",
+  共同术语: "Shared terms",
+  文件夹: "Folders",
+  显示孤立文档: "Include unlinked notes",
+  "虚线表示自动推测的关系，内容仅在本机分析。":
+    "Dashed lines show inferred links. Analysis runs locally.",
+  重新扫描文档: "Rescan documents",
+  切换信息栏: "Toggle details",
+  "知识图谱，方向键切换节点，回车打开":
+    "Graph. Use arrows to select a node and Enter to open it.",
+  "正在整理文档关系…": "Mapping your notes…",
+  缩小: "Zoom out",
+  放大: "Zoom in",
+  适应窗口: "Fit to window",
+  全局图谱: "All notes",
+  部分文档未完整索引: "Partially indexed notes",
+  无法读取: "Unreadable",
+  "仅分析前 1 MB": "First 1 MB only",
+  关闭详情: "Close details",
+  图谱概览: "Overview",
+  节点详情: "Node details",
+  从一个节点开始: "Choose a node",
+  "单击查看关联，双击打开文档。拖动节点调整位置，滚轮缩放。":
+    "Click to see links. Double-click to read. Drag nodes to move them and scroll to zoom.",
+  连接较多的文档: "Most connected",
+  如何连接笔记: "Link your notes",
+  "编辑笔记时输入 [[文档名]]，或选中节点后添加关联。":
+    "Type [[note name]] in the editor or select a node to add a link.",
+  打开文档: "Read",
+  聚焦: "Focus",
+  关联文档: "Link notes",
+  一层关联: "1 hop",
+  两层关联: "2 hops",
+  三层关联: "3 hops",
+  篇文档: "notes",
+  条连接: "connections",
+  文档: "Note",
+  术语: "Terms",
+  "保存第一篇笔记后，这里会出现知识图谱":
+    "Save your first note to see your graph",
+  没有符合筛选条件的文档: "No matching notes",
+  "保存问答、在「我的文档」中新建笔记，或切换到已有的文档目录。":
+    "Save a chat, create a note in Documents or choose a folder with existing notes.",
+  "试试开启孤立文档，或查看全部文件夹。":
+    "Try including unlinked notes or showing all folders.",
+  选择文档目录: "Choose a folder",
+  重置筛选: "Clear filters",
+  "未找到节点，请调整筛选条件": "No nodes found. Try changing the filters.",
+  无法加载知识图谱: "Unable to load graph",
+  引用文档: "Outgoing links",
+  反向链接: "Backlinks",
+  相同标签或术语: "Shared tags or terms",
+  同一文件夹: "Same folder",
+  解除手动关联: "Remove manual link",
+  展开其余: "Show more",
+  未解析的引用: "Unresolved links",
+  存在同名笔记: "Multiple matches",
+  未找到目标: "Note not found",
+  "还没有相关文档。可以手动关联，或在笔记中写入 [[文档名]]。":
+    "No connections yet. Add a link or type [[note name]] in a note.",
+  没有其他可关联的文档: "No other notes available to link",
+  按文件名或标签搜索: "Find by file name or tag",
+  "双向关联只保存在本地，不修改两篇文档的正文。":
+    "Links are stored locally and leave both documents unchanged.",
+  请选择关联目标: "Choose a note to link",
+  关联已添加: "Linked notes",
+  添加关联: "Add link",
+  请缩小搜索范围以查看更多结果: "Narrow the search to see more results",
+  "保留两篇文档、标签和正文中的引用。":
+    "Both notes, their tags and inline references will be kept.",
+  已解除关联: "Link removed",
+  解除关联: "Remove link",
+  请选择两篇不同的文档: "Select two different notes",
+  文档元数据格式异常: "Invalid document metadata",
+  文档元数据路径异常: "Invalid metadata path",
+  路径超出文档目录: "Path outside the document folder",
+  文档不存在: "Note not found",
+  文件夹不存在: "Folder not found",
+  "仅支持编辑 UTF-8 文档，请先另存为 UTF-8":
+    "Save this document as UTF-8 before editing.",
+  "文档已在外部更改，请另存为新笔记":
+    "The file has changed outside the app. Save a copy to keep your edits.",
+  笔记名称: "Note name",
+  编辑: "Edit",
+  分栏: "Split",
+  编辑笔记: "Edit note",
+  新建笔记: "New note",
+  "另存为 Markdown": "Save as new Markdown",
+  插入引用: "Link to a note",
+  搜索文档: "Find a note",
+  插入: "Insert",
+  "在这里写笔记，可用 [[文档名]] 引用其他笔记。":
+    "Write here. Use [[note name]] to link another note.",
+  "放弃尚未保存的编辑？": "Discard unsaved changes?",
+  继续编辑: "Keep editing",
+  放弃更改: "Discard",
+  请输入笔记名称: "Enter a note name",
+  保存笔记: "Save note",
+  个字符: "characters",
+  上一篇文档: "Previous note",
+  下一篇文档: "Next note",
+  相关文档: "Related notes",
+  局部图谱: "Local graph",
+  更多操作: "More actions",
+  返回图谱: "Back to graph",
+  上一处匹配: "Previous match",
+  下一处匹配: "Next match",
+  未找到对应章节: "Heading not found",
+  "存在同名笔记，请填写相对路径":
+    "Multiple notes found. Use the relative path.",
   "压缩发送（最长边 2048 px）": "Compress (max 2048 px)",
   "默认原图，适合代码截图": "Original by default, ideal for code",
   压缩图: "Compressed",

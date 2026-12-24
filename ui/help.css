@@ -1,0 +1,76 @@
+.brand button.help {
+  margin-left: auto;
+  padding: 5px;
+  letter-spacing: 0;
+}
+.brand > svg {
+  flex: none;
+}
+.brand {
+  padding-right: 3px;
+}
+@media (max-width: 1120px) {
+  .brand {
+    gap: 7px;
+    padding-left: 6px;
+    padding-right: 0;
+  }
+}
+#quickHelp {
+  display: grid;
+  gap: 15px;
+}
+#quickHelp > small {
+  margin: -11px 0 4px;
+  color: var(--muted);
+}
+.tipRow {
+  display: flex;
+  gap: 14px;
+}
+.tipRow > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 35px;
+  height: 35px;
+  border-radius: 11px;
+  background: var(--soft);
+  color: var(--active);
+}
+.tipRow p {
+  line-height: 1.65;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+.hotkeys {
+  display: grid;
+  gap: 10px 16px;
+  grid-template-columns: 1fr 1fr;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.hotkeys kbd {
+  font-family: inherit;
+  text-align: center;
+  flex: none;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  min-width: 90px;
+  color: var(--muted);
+  background: var(--bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}

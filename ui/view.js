@@ -1,4 +1,4 @@
-import { tr, english } from "./lang";
+import { tr } from "./lang";
 import {
   createIcons,
   BookOpen,
@@ -29,6 +29,7 @@ import {
   Sun,
   Moon,
   PanelLeft,
+  RotateCcw,
   RotateCw,
   FolderInput,
   Lightbulb,
@@ -45,6 +46,39 @@ import {
   Braces,
   Hash,
   PenLine,
+  Network,
+  Waypoints,
+  PanelRight,
+  Link2,
+  Unlink2,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  FilePlus2,
+  FileText,
+  Pencil,
+  Minus,
+  Maximize,
+  Scan,
+  Target,
+  SlidersHorizontal,
+  CircleHelp,
+  ListFilter,
+  Folder,
+  Tags,
+  Ellipsis,
+  Check,
+  FilePenLine,
+  List,
+  Focus,
+  SearchX,
+  Command,
+  ArrowDown,
+  ArrowDownToLine,
 } from "lucide";
 const symbols = {
   BookOpen,
@@ -75,6 +109,7 @@ const symbols = {
   Sun,
   Moon,
   PanelLeft,
+  RotateCcw,
   RotateCw,
   FolderInput,
   Lightbulb,
@@ -91,6 +126,39 @@ const symbols = {
   Braces,
   Hash,
   PenLine,
+  Network,
+  Waypoints,
+  PanelRight,
+  Link2,
+  Unlink2,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  FilePlus2,
+  FileText,
+  Pencil,
+  Minus,
+  Maximize,
+  Scan,
+  Target,
+  SlidersHorizontal,
+  CircleHelp,
+  ListFilter,
+  Folder,
+  Tags,
+  Ellipsis,
+  Check,
+  FilePenLine,
+  List,
+  Focus,
+  SearchX,
+  Command,
+  ArrowDown,
+  ArrowDownToLine,
 };
 export function icons() {
   createIcons({ icons: symbols, attrs: { "stroke-width": 1.8 } });
@@ -116,7 +184,7 @@ export function button(
   value = "",
 ) {
   return (
-    '<button class="' +
+    '<button type="button" class="' +
     cls +
     '" data-act="' +
     action +
@@ -124,6 +192,8 @@ export function button(
     esc(value) +
     '" title="' +
     esc(title || label) +
+    '" aria-label="' +
+    esc(label || title) +
     '">' +
     i(icon) +
     esc(label) +
@@ -174,7 +244,9 @@ export function modal(title, body, save, confirm = tr("保存"), danger = false)
   d.innerHTML =
     '<form><div class="row"><h2>' +
     esc(title) +
-    '</h2><b class="grow"></b><button type="button" class="icon" id="cancel">' +
+    '</h2><b class="grow"></b><button type="button" class="icon" id="cancel" aria-label="' +
+    tr("取消") +
+    '">' +
     i("x") +
     '</button></div><div class="fields">' +
     body +
@@ -188,17 +260,32 @@ export function modal(title, body, save, confirm = tr("保存"), danger = false)
     if (!d.open) d.replaceChildren();
   };
   $("#cancel").onclick = $("#back").onclick = () => d.close();
-  d.querySelector("form").onsubmit = async (e) => {
+  const form = d.querySelector("form");
+  const btn = form.querySelector("footer button:last-child");
+  let saving = false;
+  const cancel = (e) => {
+    if (saving) e.preventDefault();
+  };
+  d.addEventListener("cancel", cancel);
+  d.addEventListener("close", () => d.removeEventListener("cancel", cancel), {
+    once: true,
+  });
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    let b = e.submitter;
-    if (b) b.disabled = true;
+    if (saving || btn.disabled) return;
+    saving = true;
+    btn.disabled = true;
+    form.inert = true;
+    form.querySelector("#dialog-error").textContent = "";
     try {
       await save();
-      d.close();
+      if (form.isConnected) d.close();
     } catch (err) {
-      $("#dialog-error").innerText = tr(err.message);
+      form.querySelector("#dialog-error").innerText = tr(err.message);
     } finally {
-      if (b) b.disabled = false;
+      saving = false;
+      form.inert = false;
+      btn.disabled = false;
     }
   };
   icons();

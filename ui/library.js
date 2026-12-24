@@ -11,10 +11,12 @@ import {
   modal,
   toast,
   icons,
-  date,
-  copy,
 } from "./view";
-import { render, highlight } from "./markdown";
+import { catalogList } from "./catalog";
+import { display } from "./reader";
+import { editor } from "./editor";
+import { organize, selectionTools } from "./organize";
+import "./reader.css";
 
 const initial = () => ({
   query: "",
@@ -23,30 +25,45 @@ const initial = () => ({
   tag: "",
   sort: "new",
   raw: false,
+  fullPreview: "",
   checked: new Set(),
   focus: false,
-  toc: innerWidth > 1120,
+  panel: innerWidth > 1120 ? "toc" : "",
+  back: [],
+  forward: [],
+  section: "",
+  fromGraph: false,
+  positions: new Map(),
 });
 let state = initial(),
   version = 0;
 export function resetLibrary() {
   state = initial();
 }
+export function prepareSearch(query) {
+  if (query !== undefined) state = { ...initial(), query };
+  state.focus = false;
+}
+export function selectDocument(key, section = "", fromGraph = false) {
+  state = { ...initial(), key, section, fromGraph, explicit: true };
+}
 const basename = (k) => k.split("/").pop();
 const stem = (k) => basename(k).replace(/\.(md|txt)$/i, "");
-export async function library(main, cfg) {
+export function library(main, cfg, { openGraph, go, changePaths }) {
   const s = state,
     id = ++version;
-  if (innerWidth <= 1120) s.toc = false;
+  if (innerWidth <= 1120 && !s.focus) s.panel = "";
   main.innerHTML = `<section class="catalog">
- <div class="row"><label class="search grow">${i("search")}${input("search", s.query, tr("标题、正文、标签  Ctrl K"))}</label>${b("refresh", "refresh-cw", "", "icon", tr("刷新"))}</div>
+ <div class="row"><label class="search grow">${i("search")}${input("search", s.query, tr("标题、正文、标签  Ctrl K"), "search")}</label>${b("refresh", "refresh-cw", "", "icon", tr("刷新"))}</div>
  <div class="row filters"></div><div id="bulk" class="row"></div><div class="scroll grow" id="documents"></div>
- <footer class="row">${b("mkdir", "folder-plus", tr("新文件夹"))}<span class="grow"></span>${b("folder", "folder-open", english() ? "Folder" : "切换目录")}</footer></section>
+ <footer class="row">${b("newNote", "file-plus-2", tr("新建笔记"), "soft")}${b("mkdir", "folder-plus", tr("新文件夹"))}<span class="grow"></span>${b("folder", "folder-open", "", "icon", tr("选择文档目录"))}</footer></section>
  <section class="reader"></section>`;
   const catalog = $(".catalog"),
     reader = $(".reader");
   const current = () => id === version && catalog.isConnected;
-  let data,
+  const catalogRows = catalogList($("#documents"), s);
+  let handleReader,
+    data,
     shown,
     token = 0,
     request = 0;
@@ -58,26 +75,40 @@ export async function library(main, cfg) {
     );
     if (s.sort === "name")
       shown.sort((a, b) => a.key.localeCompare(b.key, "zh-CN"));
-    if (!shown.some((f) => f.key === s.key)) s.key = shown[0]?.key || "";
-    s.checked = new Set(
-      [...s.checked].filter((k) => shown.some((f) => f.key === k)),
-    );
-    $("#documents").innerHTML =
-      shown
-        .map(
-          ({ key, tags, mtime }) =>
-            `<div class="entry row ${s.key === key ? "current" : ""}"><input type="checkbox" data-key="${esc(key)}" ${s.checked.has(key) ? "checked" : ""}><button class="grow" data-act="doc" data-val="${esc(key)}" title="${esc(key)}"><strong class="truncate">${esc(stem(key))}</strong><small class="truncate">${date(mtime)} · ${esc(tags.map((t) => "#" + t).join(" ") || key.split(".").pop().toUpperCase())}</small></button></div>`,
-        )
-        .join("") || `<p class="empty">${tr("未找到文档")}</p>`;
+    const keys = new Set(shown.map((f) => f.key));
+    if (!keys.has(s.key)) {
+      if (s.explicit && s.key) toast(tr("文档不存在") + " · " + s.key);
+      s.key = shown[0]?.key || "";
+      s.section = s.reference = "";
+      s.raw = false;
+    }
+    s.explicit = false;
+    s.checked = new Set([...s.checked].filter((k) => keys.has(k)));
+    catalogRows.show(shown, s.query);
+    bulk();
+  }
+  function bulk() {
     $("#bulk").innerHTML =
-      `<small>${s.checked.size ? tr("已选 ") + s.checked.size : shown.length + tr(" 篇文档")}</small><div class="grow"></div>${b("all", "", s.checked.size ? tr("取消选择") : tr("全选"))}${s.checked.size ? b("delete", "trash-2", tr("移至回收站"), "red") : select("sort", { new: tr("最近更新"), name: tr("按名称") }, s.sort)}`;
+      `<small>${s.checked.size ? tr("已选 ") + s.checked.size : shown.length + tr(" 篇文档")}</small><div class="grow"></div>${b("all", "", s.checked.size ? tr("取消选择") : tr("全选"))}${s.checked.size ? selectionTools() : select("sort", { new: tr("最近更新"), name: tr("按名称") }, s.sort)}`;
     icons();
   }
-  async function refresh() {
+  async function refresh(force = false) {
     const seq = ++request;
-    const d = await api("documents", s.query);
+    let d;
+    try {
+      d = await api("documents", s.query, force);
+    } catch (err) {
+      if (!current() || seq !== request) return;
+      data = null;
+      catalogRows.show([], "");
+      $("#bulk").replaceChildren();
+      $("#documents").innerHTML =
+        `<div class="empty error">${esc(err.message)}</div>`;
+      return;
+    }
     if (!current() || seq !== request) return;
     data = d;
+    if (d.warning) toast(tr(d.warning));
     const tags = new Set(data.files.flatMap((f) => f.tags));
     if (s.tag) tags.add(s.tag);
     if (!data.folders.includes(s.folder)) s.folder = "";
@@ -95,7 +126,48 @@ export async function library(main, cfg) {
     list();
     await preview();
   }
+  function remap(changed) {
+    if (!changed.size) return;
+    changePaths(changed);
+    const next = (key) => (changed.has(key) ? changed.get(key) : key);
+    s.key = next(s.key);
+    s.back = s.back.map(next).filter(Boolean);
+    s.forward = s.forward.map(next).filter(Boolean);
+    for (const [key, target] of changed) {
+      if (target && s.positions.has(key))
+        s.positions.set(target, s.positions.get(key));
+      if (key !== target) s.positions.delete(key);
+    }
+  }
+  function remember(key) {
+    if (!key || s.back.at(-1) === key) return;
+    s.back.push(key);
+    if (s.back.length > 60) s.back.shift();
+    s.forward = [];
+  }
+  function navigate(key, section = "", traveling = false, reference = "") {
+    if (!current()) return;
+    if (!traveling && s.key !== key) remember(s.key);
+    s.key = key;
+    s.section = section || "";
+    s.reference = reference;
+    s.raw = false;
+    s.explicit = true;
+    s.checked.clear();
+    s.query = s.folder = s.tag = "";
+    $("#search").value = "";
+    clearTimeout(timeout);
+    return refresh();
+  }
+  function travel(direction) {
+    const [from, to] =
+      direction < 0 ? [s.back, s.forward] : [s.forward, s.back];
+    if (!from.length) return;
+    to.push(s.key);
+    return navigate(from.pop(), "", true);
+  }
   async function preview() {
+    handleReader = null;
     const key = s.key,
       seq = ++token;
     if (!key) {
@@ -123,47 +195,44 @@ export async function library(main, cfg) {
     }
     if (!current() || seq !== token) return;
     main.classList.toggle("focus", s.focus);
-    const md = /\.md$/i.test(key);
-    reader.innerHTML = `<div class="row readerBar wrap">${b("focus", "panel-left", "", "icon", tr("切换文档列表"))}<strong class="grow truncate" title="${esc(key)}">${esc(basename(key))}</strong>
- ${md ? b("raw", s.raw ? "eye" : "code-2", s.raw ? tr("预览") : tr("原文")) : ""}
- ${b("copyDoc", "copy", "", "icon", tr("复制全文"))}${b("tags", "tag", "", "icon", tr("编辑标签"))}${b("rename", "pen-line", "", "icon", tr("重命名"))}${b("move", "folder-input", "", "icon", tr("移动"))}${b("single", "trash-2", "", "icon red", tr("移至回收站"))}${b("toc", "list-tree", "", "icon", tr("切换目录"))}</div>
- <div class="readingBody"><div class="scroll grow"><article></article></div><div class="outline scroll"></div></div>`;
-    const article = $("article"),
-      toc = $(".outline");
-    let headings = [];
-    if (md && !s.raw) headings = render(article, source, s.query);
-    else {
-      article.classList.add("plain");
-      article.textContent = source;
-      highlight(article, s.query);
-    }
-    toc.hidden = !s.toc || !headings.length;
-    toc.innerHTML =
-      `<h4>${tr("文档目录")}</h4>` +
-      headings
-        .map(
-          (h, j) =>
-            `<button style="padding-left:${+h.tagName[1] * 9}px" data-act="jump" data-val="${j}">${esc(h.innerText)}</button>`,
-        )
-        .join("");
-    reader.querySelector('[data-act="copyDoc"]').onclick = () => copy(source);
-    article.querySelector("mark")?.scrollIntoView({ block: "center" });
-    icons();
+    handleReader = display(reader, s, source, {
+      navigate,
+      openGraph,
+      go,
+      travel,
+    });
   }
   let timeout;
   $("#search").oninput = (e) => {
     s.query = e.target.value;
+    ++request;
     s.checked.clear();
     clearTimeout(timeout);
     timeout = setTimeout(() => {
       if (current()) refresh();
     }, 210);
   };
+  $("#search").onkeydown = (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      clearTimeout(timeout);
+      refresh();
+    } else if (e.key === "Escape" && s.query) {
+      e.preventDefault();
+      clearTimeout(timeout);
+      s.query = e.target.value = "";
+      s.checked.clear();
+      refresh();
+    }
+  };
   catalog.onchange = (e) => {
+    if (!data || e.target.id === "search") return;
     const k = e.target.dataset.key;
     if (k) {
       if (e.target.checked) s.checked.add(k);
       else s.checked.delete(k);
+      return bulk();
     } else {
       if (e.target.id === "sort") s.sort = e.target.value;
       if (e.target.id === "folderFilter") s.folder = e.target.value;
@@ -177,31 +246,39 @@ export async function library(main, cfg) {
     const el = e.target.closest("[data-act]");
     if (!el) return;
     const { act: a, val: v } = el.dataset;
-    if (a === "refresh") return refresh();
+    if (a === "refresh") {
+      clearTimeout(timeout);
+      return refresh(true);
+    }
+    if (!data) return;
+    if (handleReader?.(a, v, el)) return;
+    if (a === "editNote" || a === "newNote") {
+      const key = a === "editNote" ? s.key : "";
+      const folder = key ? key.split("/").slice(0, -1).join("/") : s.folder;
+      const open = (files) =>
+        current() &&
+        editor({
+          key,
+          folder,
+          folders: data.folders,
+          files,
+          done: (target) => navigate(target),
+        });
+      return s.query
+        ? api("documents", "").then((result) => open(result.files))
+        : open(data.files);
+    }
     if (a === "doc") {
+      if (v !== s.key) remember(s.key);
       s.key = v;
       s.raw = false;
-      list();
+      catalogRows.select();
       return preview();
     }
     if (a === "all") {
       s.checked = s.checked.size ? new Set() : new Set(shown.map((f) => f.key));
-      return list();
-    }
-    if (a === "jump") {
-      $(".outline .current")?.classList.remove("current");
-      el.classList.add("current");
-      $("#section-" + v).scrollIntoView({ block: "start" });
-      if (innerWidth <= 1120 && !s.focus) {
-        s.toc = false;
-        $(".outline").hidden = true;
-      }
-      return;
-    }
-    if (a === "toc") {
-      s.toc = !s.toc;
-      $(".outline").hidden = !s.toc;
-      return;
+      catalogRows.select();
+      return bulk();
     }
     if (a === "focus") {
       s.focus = !s.focus;
@@ -210,7 +287,20 @@ export async function library(main, cfg) {
     }
     if (a === "raw") {
       s.raw = !s.raw;
+      s.fullPreview = s.raw ? "" : s.key;
       return preview();
+    }
+    if (a === "tagMany" || a === "moveMany") {
+      return organize(a, data, s, async (moved, folder) => {
+        s.checked.clear();
+        if (moved) {
+          remap(moved);
+          s.query = s.tag = "";
+          s.folder = folder;
+          $("#search").value = "";
+        }
+        await refresh();
+      });
     }
     const del = a === "delete" || a === "single";
     const label = {
@@ -249,12 +339,16 @@ export async function library(main, cfg) {
           value,
         );
         s.checked.clear();
-        if (target) s.key = target;
-        if (a === "move" || a === "mkdir" || a === "tags") {
+        if (del || a === "rename" || a === "move")
+          remap(new Map(keys.map((k) => [k, target || ""])));
+        if (a === "move" || a === "mkdir" || a === "rename") {
+          s.query = $("#search").value = "";
           s.folder =
             a === "mkdir"
               ? [$("#parent").value, value].filter(Boolean).join("/")
-              : "";
+              : a === "move"
+                ? value
+                : s.folder;
           s.tag = "";
         }
         await refresh();
@@ -264,5 +358,9 @@ export async function library(main, cfg) {
     );
   };
   icons();
-  await refresh();
+  refresh();
+  return () => {
+    clearTimeout(timeout);
+    catalogRows.destroy();
+  };
 }

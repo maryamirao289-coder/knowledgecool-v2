@@ -1,4 +1,4 @@
-import { tr, english } from "./lang";
+import { tr } from "./lang";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import katex from "katex";
@@ -32,12 +32,41 @@ function math(block) {
     },
   };
 }
+const wiki = {
+  name: "wiki",
+  level: "inline",
+  start: (source) => source.indexOf("[["),
+  tokenizer(source) {
+    const m = /^\[\[([^\]\n|]{1,512})(?:\|([^\]\n]*))?\]\]/.exec(source);
+    if (m)
+      return { type: "wiki", raw: m[0], ref: m[1].trim(), text: m[2] || m[1] };
+  },
+  renderer(token) {
+    return (
+      '<span data-wiki="1" data-note="' +
+      esc(token.ref) +
+      '">' +
+      esc(token.text) +
+      "</span>"
+    );
+  },
+};
 const md = new Marked({
-  extensions: [math(true), math(false)],
+  extensions: [math(true), math(false), wiki],
   breaks: true,
   renderer: {
     html: ({ text }) => esc(text),
     image: ({ text }) => esc(text),
+    link({ href, tokens }) {
+      const text = this.parser.parseInline(tokens);
+      const value = href.trim();
+      if (
+        /^(?:[a-z][\w+.-]*:|\/\/|\\\\)/i.test(value) ||
+        !/^(?:#.+|[^?#]*\.(?:md|txt)(?:#.*)?)$/i.test(value)
+      )
+        return text;
+      return '<span data-note="' + esc(value) + '">' + text + "</span>";
+    },
     code: ({ text, lang }) =>
       '<pre><code data-lang="' +
       esc(lang?.split(/\s/)[0]) +
@@ -46,7 +75,23 @@ const md = new Marked({
       "</code></pre>",
   },
 });
-export function render(node, source, query = "") {
+// Very large Markdown documents can create a DOM several orders of magnitude
+// larger than the source. Offer the full plain text first, with opt-in preview.
+export const largeDocument = (source) => source.length > 300000;
+
+export function render(node, source, query = "", onReference = null) {
+  try {
+    return renderMarkdown(node, source, query, onReference);
+  } catch {
+    // A malformed formula or deeply nested Markdown must not break the reader.
+    node.classList.add("plain");
+    node.textContent = source;
+    highlight(node, query);
+    return [];
+  }
+}
+function renderMarkdown(node, source, query, onReference) {
+  node.classList.remove("plain");
   node.innerHTML = DOMPurify.sanitize(md.parse(source), {
     USE_PROFILES: { html: true },
     FORBID_TAGS: [
@@ -68,8 +113,28 @@ export function render(node, source, query = "") {
     ],
     FORBID_ATTR: ["style", "id", "name", "src", "srcset", "href", "class"],
     ALLOW_DATA_ATTR: false,
-    ADD_ATTR: ["data-formula", "data-display", "data-lang"],
+    ADD_ATTR: [
+      "data-formula",
+      "data-display",
+      "data-lang",
+      "data-note",
+      "data-wiki",
+    ],
   });
+  if (onReference)
+    node.querySelectorAll("[data-note]").forEach((el) => {
+      el.className = "noteLink";
+      el.tabIndex = 0;
+      el.setAttribute("role", "link");
+      el.title = el.dataset.note;
+      el.onclick = () => onReference(el.dataset.note, el.dataset.wiki === "1");
+      el.onkeydown = (e) => {
+        if (e.key === "Enter" && !e.ctrlKey && !e.isComposing) {
+          e.preventDefault();
+          el.click();
+        }
+      };
+    });
   node.querySelectorAll("[data-formula]").forEach((el) => {
     katex.render(el.dataset.formula, el, {
       displayMode: el.dataset.display === "1",
@@ -109,35 +174,53 @@ export function render(node, source, query = "") {
   highlight(node, query);
   return headings;
 }
+export function clearHighlight(node) {
+  const parents = new Set();
+  for (const mark of node.querySelectorAll("mark[data-hit]")) {
+    parents.add(mark.parentElement);
+    mark.replaceWith(document.createTextNode(mark.textContent));
+  }
+  for (const el of parents) el.normalize();
+  delete node.dataset.moreHits;
+}
+
 export function highlight(node, query) {
-  if (query.trim()) {
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    const targets = [];
-    while (walker.nextNode())
-      if (!walker.currentNode.parentElement.closest(".katex,button"))
-        targets.push(walker.currentNode);
-    const regex = new RegExp(
-      "(" +
-        query
-          .trim()
-          .split(/\s+/)
-          .map((t) => t.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, "\\$&"))
-          .join("|") +
-        ")",
-      "gi",
-    );
-    for (const text of targets) {
-      const parts = text.data.split(regex);
-      if (parts.length > 1)
-        text.replaceWith(
-          ...parts.map((t, n) =>
-            n % 2
-              ? Object.assign(document.createElement("mark"), {
-                  textContent: t,
-                })
-              : t,
-          ),
-        );
+  if (!query.trim()) return;
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  const targets = [];
+  while (walker.nextNode()) {
+    const text = walker.currentNode;
+    if (!text.parentElement.closest(".katex,.codecopy,mark"))
+      targets.push(text);
+  }
+  const terms = [...new Set(query.trim().split(/\s+/))].sort(
+    (a, b) => b.length - a.length,
+  );
+  const regex = new RegExp(
+    terms.map((t) => t.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, "\\$&")).join("|"),
+    "gi",
+  );
+  let count = 0;
+  for (const text of targets) {
+    const fragment = document.createDocumentFragment();
+    let start = 0;
+    for (const hit of text.data.matchAll(regex)) {
+      if (count === 2500) {
+        node.dataset.moreHits = "1";
+        break;
+      }
+      if (hit.index > start) fragment.append(text.data.slice(start, hit.index));
+      const mark = document.createElement("mark");
+      mark.dataset.hit = "";
+      mark.textContent = hit[0];
+      fragment.append(mark);
+      start = hit.index + hit[0].length;
+      count++;
     }
+    if (start) {
+      if (start < text.length) fragment.append(text.data.slice(start));
+      text.replaceWith(fragment);
+    }
+    if (node.dataset.moreHits) break;
   }
 }

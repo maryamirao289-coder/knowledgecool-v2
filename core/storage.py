@@ -1,13 +1,17 @@
 """Local file boundaries and compatibility with the original library."""
 
 import ctypes
+import hashlib
 import json
 import os
 import re
+import stat
 import sys
 from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+
+from .graph import MAX_INDEX_BYTES, build_graph, label, normalize, parse
 
 APP_NAME = "知识库"
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
@@ -35,7 +39,7 @@ def app_data_dir() -> Path:
 
 
 def safe_title(text: str, fallback: str = "知识库回答") -> str:
-    text = re.sub(r"[\\/:*?\"<>|\r\n]+", " ", text).strip()
+    text = re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", " ", text).strip()
     text = re.sub(r"\s+", " ", text)
     return (text[:48] or fallback).strip(" .")
 
@@ -83,23 +87,80 @@ def read_json(path, default):
 
 def atomic_write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(
-        "w", dir=path.parent, encoding="utf-8", delete=False
-    ) as temp:
-        staging = Path(temp.name)
+    staging = None
     try:
-        staging.write_text(text, encoding="utf-8")
+        with NamedTemporaryFile(
+            "w", dir=path.parent, encoding="utf-8", delete=False
+        ) as temp:
+            staging = Path(temp.name)
+            temp.write(text)
         staging.replace(path)
     finally:
-        staging.unlink(missing_ok=True)
+        if staging:
+            staging.unlink(missing_ok=True)
+
+
+def _new_file(path, data):
+    """Create exclusively and expose only fully written contents."""
+    staging = None
+    try:
+        with NamedTemporaryFile("wb", dir=path.parent, delete=False) as temp:
+            staging = Path(temp.name)
+            temp.write(data)
+        if sys.platform == "win32":
+            # Windows rename is atomic and refuses to replace a destination.
+            staging.rename(path)
+        else:
+            os.link(staging, path)
+    finally:
+        if staging:
+            staging.unlink(missing_ok=True)
+
+
+def save_map_image(path, data):
+    path = Path(path)
+    if path.suffix.lower() != ".png" or path.is_symlink():
+        raise ValueError("请使用 PNG 文件名")
+    try:
+        _new_file(path, data)
+    except FileExistsError:
+        raise ValueError("目标文件已存在，请选择新的文件名") from None
+    return path.name
+
+
+def _update_file(path, data, expected, stamp=None):
+    if (
+        not path.is_file()
+        or path.resolve() != path
+        or (stamp and _fingerprint(path.stat()) != stamp)
+    ):
+        return False
+    staging = None
+    try:
+        with NamedTemporaryFile("wb", dir=path.parent, delete=False) as temp:
+            staging = Path(temp.name)
+            temp.write(data)
+        if (
+            not path.is_file()
+            or path.resolve() != path
+            or stamp
+            and _fingerprint(path.stat()) != stamp
+            or revision(path.read_bytes()) != expected
+        ):
+            return False
+        staging.replace(path)
+        return True
+    finally:
+        if staging:
+            staging.unlink(missing_ok=True)
 
 
 def write_json(path, value):
     atomic_write(path, json.dumps(value, ensure_ascii=False, indent=2))
 
 
-def settings(path):
-    data = read_json(path, {})
+def settings(path=None):
+    data = read_json(path, {}) if path else {}
     profiles = data.get("api_profiles") or {
         "默认接口": {
             "provider": "其他兼容接口",
@@ -108,6 +169,41 @@ def settings(path):
             "base_url": data.get("base_url") or DEFAULT_BASE_URL,
         }
     }
+    if not isinstance(profiles, dict) or not all(
+        name
+        and isinstance(p, dict)
+        and all(
+            isinstance(p.get(field, ""), str)
+            for field in ("provider", "api_key", "model", "base_url")
+        )
+        for name, p in profiles.items()
+    ):
+        raise ValueError("模型配置格式异常")
+    for profile in profiles.values():
+        profile.setdefault("api_key", "")
+        profile.setdefault("model", DEFAULT_MODEL)
+        profile.setdefault("base_url", DEFAULT_BASE_URL)
+    for field in ("custom_prompts", "mode_model_bindings", "image_api", "background"):
+        if field in data and not isinstance(data[field], dict):
+            raise ValueError("配置文件格式异常")
+    image = data.get("image_api", {})
+    if not all(
+        isinstance(image.get(field, ""), str)
+        for field in ("model", "base_url", "api_key")
+    ):
+        raise ValueError("配置文件格式异常")
+    if not isinstance(data.get("protect_keys", False), bool):
+        raise TypeError("配置文件格式异常")
+    if not all(
+        isinstance(v, str) for v in data.get("mode_model_bindings", {}).values()
+    ):
+        raise ValueError("配置文件格式异常")
+    if not isinstance(data.get("output_dir", ""), str) or "\0" in data.get(
+        "output_dir", ""
+    ):
+        raise ValueError("配置文件格式异常")
+    if not all(isinstance(t, str) for t in data.get("custom_prompts", {}).values()):
+        raise ValueError("配置文件格式异常")
     data["api_profiles"] = profiles
     if data.get("selected_api_profile") not in profiles:
         data["selected_api_profile"] = next(iter(profiles))
@@ -129,14 +225,84 @@ def document_name(name):
     return name
 
 
+def _fingerprint(st):
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
+def _snippet(text, folded, terms):
+    indices = (folded.find(t) for t in terms)
+    first = min((i for i in indices if i != -1), default=-1)
+    if first < 0:
+        return ""
+    start, end = max(0, first - 18), first + 65
+    return (
+        ("…" if start else "")
+        + " ".join(text[start:end].split())
+        + ("…" if end < len(text) else "")
+    )
+
+
+def revision(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _inventory(root):
+    """Read cached directory entries once and never descend into junctions."""
+    pending = [(root, "")]
+    while pending:
+        path, prefix = pending.pop()
+        try:
+            entries = os.scandir(path)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            if not prefix:
+                raise
+            continue
+        with entries:
+            for item in entries:
+                try:
+                    if item.is_symlink():
+                        continue
+                    st = item.stat(follow_symlinks=False)
+                    if (
+                        getattr(st, "st_file_attributes", 0)
+                        & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                    ):
+                        continue
+                except OSError:
+                    continue
+                key = prefix + item.name
+                if stat.S_ISDIR(st.st_mode):
+                    if not item.name.startswith("."):
+                        pending.append((item.path, key + "/"))
+                        yield key, None
+                elif stat.S_ISREG(st.st_mode) and item.name.lower().endswith(
+                    (".md", ".txt")
+                ):
+                    yield key, st
+
+
 class Library:
     def __init__(self, root):
         self.root = Path(root).resolve()
         self.metadata = self.root / ".knowledge_base_meta.json"
         self.cache = {}
+        self._cached_size = 0
         self.handles = {}
+        self._facts = {}
+        self._snapshot = None
+        self._resolver = None
 
     def resolve(self, key, folder=False):
+        if (
+            not isinstance(key, str)
+            or Path(key).anchor
+            or ":" in key
+            or ".." in Path(key).parts
+            or "\0" in key
+        ):
+            raise ValueError("路径超出文档目录")
         raw = self.root / key
         path = raw.resolve()
         if not path.is_relative_to(self.root) or path != raw or raw.is_symlink():
@@ -152,57 +318,283 @@ class Library:
         return path.relative_to(self.root).as_posix()
 
     def meta(self):
-        return read_json(self.metadata, {"version": 1, "documents": {}})
+        if self.metadata.is_symlink() or self.metadata.resolve() != self.metadata:
+            raise ValueError("文档元数据路径异常")
+        meta = read_json(self.metadata, {"version": 1, "documents": {}})
+        records = meta.get("documents")
+        if not isinstance(records, dict) or any(
+            not isinstance(record, dict)
+            or any(
+                not isinstance(record.get(field, []), list)
+                or not all(isinstance(item, str) for item in record.get(field, []))
+                for field in ("tags", "links", "previous")
+            )
+            for record in records.values()
+        ):
+            raise ValueError("文档元数据格式异常")
+        return meta
 
-    def scan(self, query=""):
-        tags = self.meta()["documents"]
-        files, folders, cache = [], [], {}
-        terms = query.casefold().split()
-        for root, dirs, names in os.walk(self.root):
-            base = Path(root)
-            dirs[:] = [
-                d
-                for d in dirs
-                if (base / d).resolve() == base / d and not d.startswith(".")
-            ]
-            folders.extend(self.key(base / d) for d in dirs)
-            for name in names:
-                path = base / name
-                if path.suffix.lower() not in {".md", ".txt"} or path.is_symlink():
-                    continue
+    def _read_records(self):
+        """Fall back to text-only browsing. Mutations still require valid meta()."""
+        try:
+            return self.meta()["documents"], ""
+        except (ValueError, TypeError, OSError):
+            return (
+                {},
+                "无法读取标签和关联。原文仍可查看，请检查文档目录中的元数据文件。",
+            )
+
+    def _body(self, key, stamp, refresh=False, for_graph=False):
+        hit = self.cache.get(key)
+        if (
+            not refresh
+            and hit
+            and hit[0] == stamp
+            and (not for_graph or stamp[1] <= MAX_INDEX_BYTES)
+        ):
+            return hit[1:]
+        if hit:
+            self._cached_size -= len(self.cache.pop(key)[1])
+        limit = MAX_INDEX_BYTES if for_graph else -1
+        with (self.root / key).open("rb") as stream:
+            text = stream.read(limit).decode("utf-8-sig", errors="replace")
+        folded = text.casefold()
+        # A truncated graph sample must never be used as the full search text.
+        if self._cached_size + len(text) <= 8_000_000 and (
+            not for_graph or stamp[1] <= MAX_INDEX_BYTES
+        ):
+            self.cache[key] = stamp, text, folded
+            self._cached_size += len(text)
+        return text, folded
+
+    def suggest(self, query):
+        """Rank local titles and tags without opening any document bodies."""
+        term = normalize(query)
+        if not term or len(term) > 80:
+            return []
+        meta, _ = self._read_records()
+        matches = []
+        for key, st in _inventory(self.root):
+            if st is None:
+                continue
+            title = label(key)
+            short = normalize(title)
+            tags = [normalize(t) for t in meta.get(key, {}).get("tags", [])]
+            if short == term:
+                rank = 0
+            elif short.startswith(term):
+                rank = 1
+            elif term in tags:
+                rank = 2
+            elif term in short:
+                rank = 3
+            elif any(term in t for t in tags):
+                rank = 4
+            else:
+                continue
+            matches.append((rank, -st.st_mtime_ns, key, title))
+        return [
+            {"key": key, "title": title} for _, _, key, title in sorted(matches)[:3]
+        ]
+
+    def scan(self, query="", records=None, refresh=False):
+        tags, warning = self._read_records() if records is None else (records, "")
+        files, folders, known = [], [], set()
+        terms = list(dict.fromkeys(query.casefold().split()))
+        for key, st in _inventory(self.root):
+            if st is None:
+                folders.append(key)
+                continue
+            known.add(key)
+            labels = tags.get(key, {}).get("tags", [])
+            # On Windows DirEntry.stat carries creation time but may omit inode.
+            stamp = st.st_mtime_ns, st.st_size, st.st_ctime_ns
+            info = {
+                "key": key,
+                "tags": labels,
+                "mtime": st.st_mtime,
+                "size": st.st_size,
+            }
+            if records is not None:
+                info["stamp"] = stamp
+            if terms:
+                head = (key + " " + " ".join(labels)).casefold()
                 try:
-                    key = self.key(path)
-                    st = path.stat()
-                    labels = tags.get(key, {}).get("tags", [])
-                    head = (key + " " + " ".join(labels)).casefold()
-                    if terms:
-                        hit = self.cache.get(key)
-                        if not hit or hit[0] != st.st_mtime_ns:
-                            hit = (
-                                st.st_mtime_ns,
-                                path.read_text(
-                                    encoding="utf-8-sig", errors="replace"
-                                ).casefold(),
-                            )
-                        cache[key] = hit
-                        if not all(t in head or t in hit[1] for t in terms):
-                            continue
-                    files.append(
-                        {
-                            "key": key,
-                            "tags": labels,
-                            "mtime": st.st_mtime,
-                            "size": st.st_size,
-                        }
-                    )
+                    text, folded = self._body(key, stamp, refresh)
                 except OSError:
+                    text = folded = ""
+                if not all(t in head or t in folded for t in terms):
                     continue
-        if terms:
-            self.cache = cache
+                info["excerpt"] = _snippet(text, folded, terms)
+            files.append(info)
+        for key in self.cache.keys() - known:
+            self._cached_size -= len(self.cache.pop(key)[1])
         return {
-            "files": sorted(files, key=lambda f: -f["mtime"]),
+            "files": sorted(files, key=lambda f: (-f["mtime"], f["key"])),
             "folders": sorted(folders),
+            **({"warning": warning} if warning else {}),
         }
+
+    def graph(self, refresh=False):
+        records, warning = self._read_records()
+        result = self.scan(records=records)
+        if warning:
+            result["warning"] = warning
+        files = result["files"]
+        signature = [(f["key"], f.pop("stamp"), f["tags"]) for f in files]
+        if (
+            not refresh
+            and self._snapshot
+            and signature == self._snapshot[0]
+            and records == self._snapshot[1]
+            and self._snapshot[2].get("warning", "") == warning
+        ):
+            return {**self._snapshot[2], "folders": result["folders"]}
+        facts, cached, skipped, truncated = {}, {}, [], []
+        for key, stamp, _ in signature:
+            old = self._facts.get(key)
+            if stamp[1] > MAX_INDEX_BYTES:
+                truncated.append(key)
+            if not refresh and old and old[0] == stamp:
+                facts[key] = old[1]
+            else:
+                try:
+                    text, _ = self._body(key, stamp, refresh, for_graph=True)
+                except (OSError, ValueError):
+                    skipped.append(key)
+                    facts[key] = parse("")
+                    continue
+                facts[key] = parse(text, key.lower().endswith(".md"))
+            cached[key] = stamp, facts[key]
+        self._facts = cached
+        data, self._resolver = build_graph(files, records, facts)
+        result.update(data, skipped=skipped, truncated=truncated)
+        self._snapshot = (signature, records, result) if not skipped else None
+        return result
+
+    def reference(self, source, target, wiki):
+        self.resolve(source)
+        self.graph()
+        resolved = self._resolver.resolve(source, target, wiki)
+        if resolved and resolved["key"]:
+            self.resolve(resolved["key"])
+        elif resolved and "local" in resolved:
+            local = Path(resolved.pop("local"))
+            folder = local.parent.as_posix() if local.parent != Path(".") else ""
+            if not local.name or local.suffix.lower() == ".txt":
+                return resolved
+            try:
+                parent = self.resolve(folder, True)
+                name = document_name(re.sub(r"(?i)\.md$", "", local.name))
+                path = parent / (name + ".md")
+                if (
+                    not path.exists()
+                    and not path.is_symlink()
+                    and not name.startswith(".")
+                ):
+                    resolved["create"] = {"folder": folder, "name": name}
+            except (OSError, ValueError):
+                pass
+        return resolved
+
+    def note(self, key):
+        """Open a note for editing. Refuse lossy conversions of legacy files."""
+        data = self.resolve(key).read_bytes()
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise ValueError("仅支持编辑 UTF-8 文档，请先另存为 UTF-8") from None
+        return {"text": text, "revision": revision(data)}
+
+    def save_note(self, key, name, folder, text, expected):
+        """Never overwrite unrelated or externally edited documents."""
+        if key:
+            path = self.resolve(key)
+            data = path.read_bytes()
+            if not expected or revision(data) != expected:
+                raise ValueError("文档已在外部更改，请另存为新笔记")
+            if data.startswith(b"\xef\xbb\xbf"):
+                text = "\ufeff" + text
+            newline = "\r\n" if b"\r\n" in data else "\n"
+            encoded = text.replace("\r\n", "\n").replace("\n", newline).encode()
+            if not _update_file(path, encoded, expected):
+                raise ValueError("文档已在外部更改，请另存为新笔记")
+        else:
+            parent = self.resolve(folder, True)
+            name = re.sub(r"(?i)\.md$", "", name.strip())
+            path = parent / (document_name(name) + ".md")
+            parent.mkdir(parents=True, exist_ok=True)
+            try:
+                _new_file(
+                    path,
+                    text.replace("\r\n", "\n")
+                    .replace("\n", os.linesep)
+                    .encode("utf-8"),
+                )
+            except FileExistsError:
+                raise ValueError("目标位置已有同名文档") from None
+        self._invalidate(self.key(path))
+        return self.key(path)
+
+    def _invalidate(self, *keys):
+        self._snapshot = None
+        for key in keys:
+            if key in self.cache:
+                self._cached_size -= len(self.cache.pop(key)[1])
+            self._facts.pop(key, None)
+
+    def _relocate(self, docs, changes):
+        """Preflight all destinations and keep metadata and live handles in sync."""
+        destinations = set()
+        plan = {}
+        for source, target in changes.items():
+            if self.key(source) == self.key(target):
+                continue
+            key = self.key(target).casefold()
+            if (
+                key in destinations
+                or target.is_symlink()
+                or (target.exists() and target != source)
+            ):
+                raise ValueError("目标位置已有同名文档")
+            destinations.add(key)
+            plan[source] = target
+        if not plan:
+            return {}
+        paths = {self.key(source): self.key(target) for source, target in plan.items()}
+        records = docs["documents"]
+        for key, new in paths.items():
+            record = records.pop(key, {})
+            previous = record.get("previous", [])
+            record["previous"] = [p for p in previous if p not in (key, new)][-31:] + [
+                key
+            ]
+            records[new] = record
+        for rec in records.values():
+            if "links" in rec:
+                rec["links"] = [paths.get(k, k) for k in rec["links"]]
+        moved = []
+        try:
+            for source, target in plan.items():
+                source.rename(target)
+                moved.append((source, target))
+            write_json(self.metadata, docs)
+        except OSError:
+            failed = []
+            for source, target in reversed(moved):
+                try:
+                    target.rename(source)
+                except OSError:
+                    failed.append(self.key(target))
+            if failed:
+                self._snapshot = None
+                raise OSError("部分文档无法移回原处，请刷新并检查文件夹") from None
+            raise
+        for handle, (saved, stamp, digest) in self.handles.items():
+            if saved in plan:
+                self.handles[handle] = plan[saved], stamp, digest
+        self._invalidate(*paths, *paths.values())
+        return paths
 
     def change(self, action, keys, value):
         if action == "mkdir":
@@ -214,40 +606,102 @@ class Library:
         if not paths:
             raise ValueError("请选择文档")
         if action == "delete":
-            for path in paths:
-                send_to_recycle_bin(path)
-                records.pop(self.key(path), None)
-                write_json(self.metadata, docs)
+            deleted = set()
+            try:
+                for path in dict.fromkeys(paths):
+                    send_to_recycle_bin(path)
+                    deleted.add(self.key(path))
+            finally:
+                if deleted:
+                    self._invalidate(*deleted)
+                    for key in deleted:
+                        records.pop(key, None)
+                    for rec in records.values():
+                        if "links" in rec:
+                            rec["links"] = [k for k in rec["links"] if k not in deleted]
+                    self.handles = {
+                        k: v
+                        for k, v in self.handles.items()
+                        if self.key(v[0]) not in deleted
+                    }
+                    write_json(self.metadata, docs)
             return
         path = paths[0]
         key = self.key(path)
-        if action == "tags":
-            records.setdefault(key, {})["tags"] = list(
+        if action in ("link", "unlink"):
+            if len(paths) != 2 or paths[0] == paths[1]:
+                raise ValueError("请选择两篇不同的文档")
+            other = self.key(paths[1])
+            for source, target in ((key, other), (other, key)):
+                record = records.setdefault(source, {})
+                links = record.setdefault("links", [])
+                if action == "link" and target not in links:
+                    links.append(target)
+                elif action == "unlink":
+                    record["links"] = [entry for entry in links if entry != target]
+        elif action in ("tags", "add_tags", "remove_tags"):
+            tags = list(
                 dict.fromkeys(
                     t.lstrip("#＃")
                     for t in re.split(r"[，,\s]+", value)
                     if t.strip("#＃")
                 )
             )
-        elif action in ("rename", "move"):
-            target = (
-                path.with_name(document_name(value) + path.suffix)
-                if action == "rename"
-                else self.resolve(value, True) / path.name
-            )
-            if target.exists():
-                raise ValueError("目标位置已有同名文档")
-            path.rename(target)
-            for handle, (saved, stamp) in self.handles.items():
-                if saved == path:
-                    self.handles[handle] = target, stamp
-            if key in records:
-                records[self.key(target)] = records.pop(key)
-            path = target
+            if action != "tags" and not tags:
+                raise ValueError("请至少填写一个标签")
+            for p in paths:
+                entry = records.setdefault(self.key(p), {})
+                old = entry.get("tags", [])
+                if action == "add_tags":
+                    entry["tags"] = list(dict.fromkeys(old + tags))
+                elif action == "remove_tags":
+                    entry["tags"] = [t for t in old if t not in tags]
+                else:
+                    entry["tags"] = tags
+        elif action == "rename":
+            target = path.with_name(document_name(value) + path.suffix)
+            return self._relocate(docs, {path: target}).get(key, key)
+        elif action in ("move", "move_many"):
+            folder = self.resolve(value, True)
+            if action == "move" and len(paths) > 1:
+                raise ValueError("请选择一篇文档")
+            moved = self._relocate(docs, {p: folder / p.name for p in paths})
+            return moved if action == "move_many" else moved.get(key, key)
         else:
             raise ValueError("未知文档操作")
         write_json(self.metadata, docs)
+        self._snapshot = None
         return self.key(path)
+
+    def remember(self, handle):
+        if not isinstance(handle, str) or handle not in self.handles:
+            return None
+        path, stamp, digest = self.handles[handle]
+        return {
+            "root": str(self.root),
+            "key": self.key(path),
+            "stamp": list(stamp),
+            "digest": digest,
+        }
+
+    def restore(self, handle, saved):
+        if (
+            not isinstance(handle, str)
+            or not handle
+            or not isinstance(saved, dict)
+            or saved.get("root") != str(self.root)
+        ):
+            return
+        try:
+            path = self.resolve(saved.get("key"))
+            stamp = _fingerprint(path.stat())
+            if list(stamp) == saved.get("stamp") and isinstance(
+                saved.get("digest"), str
+            ):
+                # The content hash is verified again just before replacement.
+                self.handles.setdefault(handle, (path, stamp, saved["digest"]))
+        except (OSError, ValueError, TypeError):
+            return
 
     def export(self, messages, mode, fmt, handle="", language=None):
         english = language == "en"
@@ -280,17 +734,14 @@ class Library:
                 text += f"\n\n{attribution} · {messages[-1]['model']}"
         self.root.mkdir(parents=True, exist_ok=True)
         suffix = ".md" if markdown else ".txt"
-        path, stamp = self.handles.get(handle, (None, None))
+        path, stamp, digest = self.handles.get(handle, (None, None, None))
         text = text.rstrip() + "\n"
-        if (
+        encoded = text.replace("\r\n", "\n").replace("\n", os.linesep).encode("utf-8")
+        if not (
             path
             and path.suffix == suffix
-            and path.is_file()
-            and path.resolve() == path
-            and path.stat().st_mtime_ns == stamp
+            and _update_file(path, encoded, digest, stamp)
         ):
-            atomic_write(path, text)
-        else:
             stem = (
                 (safe_title(title) or "知识库")
                 + (
@@ -304,13 +755,13 @@ class Library:
             for i in range(10000):
                 path = self.root / (stem + (f"_{i}" if i else "") + suffix)
                 try:
-                    with path.open("x", encoding="utf-8") as out:
-                        out.write(text)
+                    _new_file(path, encoded)
                     break
                 except FileExistsError:
                     continue
             else:
                 raise ValueError("同名文件过多")
         if handle:
-            self.handles[handle] = path, path.stat().st_mtime_ns
+            self.handles[handle] = path, _fingerprint(path.stat()), revision(encoded)
+        self._invalidate(self.key(path))
         return self.key(path)

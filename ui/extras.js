@@ -1,4 +1,14 @@
-import { $, api, modal, select, identity, esc, toast, field } from "./view";
+import {
+  $,
+  api,
+  modal,
+  select,
+  identity,
+  esc,
+  toast,
+  field,
+  button as b,
+} from "./view";
 import { tr } from "./lang";
 const upload =
   '<input type="file" accept="image/png,image/jpeg,image/webp" id="upload">';
@@ -90,9 +100,24 @@ export function appearance(cfg, save) {
       ) +
       '<label><input id="reset" type="checkbox"> ' +
       tr("移除背景") +
+      "</label>" +
+      '<label><input type="checkbox" id="localSuggestions" ' +
+      (cfg.local_suggestions === false ? "" : "checked") +
+      "> " +
+      tr("输入关键词时提示本地同名笔记和标签") +
+      "</label>" +
+      '<label><input type="checkbox" id="warnTemporary" ' +
+      (cfg.warn_temporary === false ? "" : "checked") +
+      "> " +
+      tr("退出前提醒我未保存的临时会话") +
       "</label>",
     async () => {
-      const delta = { theme: $("#appearance").value, background: current() };
+      const delta = {
+        theme: $("#appearance").value,
+        background: current(),
+        local_suggestions: $("#localSuggestions").checked,
+        warn_temporary: $("#warnTemporary").checked,
+      };
       const next = $("#reset").checked ? "" : image;
       if (next !== savedImage) await api("wallpaper", next);
       await save(delta);
@@ -133,7 +158,7 @@ export function appearance(cfg, save) {
 }
 export function vision(w) {
   return `<div class="row wrap vision">${field(tr("选择图片或粘贴截图"), upload)}
- ${w.image ? '<img src="' + esc(w.image) + '">' : ""}
+ ${w.image ? `<div class="row photoActions"><button type="button" data-act="viewImage" title="${tr("查看原图")}" class="photoPreview"><img src="${esc(w.image)}" alt="${tr("提问图片")}"></button>${b("removeImage", "x", "", "icon", tr("移除图片"))}</div>` : ""}
  <div><label class="toggle"><input id="compress" type="checkbox" ${w.compress ? "checked" : ""}>${tr("压缩发送（最长边 2048 px）")}</label>
  <small id="imageInfo">${tr("默认原图，适合代码截图")}</small></div></div>`;
 }
@@ -238,7 +263,9 @@ export function illustrate(cfg, w, t, notify) {
       api("illustrate", text, style, custom, w.request)
         .then((r) => {
           t.graphic = r;
-          toast(tr("已保存 · ") + r.name);
+          toast(
+            tr("已保存 · ") + r.name + (r.warning ? " · " + tr(r.warning) : ""),
+          );
         })
         .catch((err) => toast(w.stop ? tr("已中止") : err.message))
         .finally(() => {
@@ -262,6 +289,7 @@ export function persist(w) {
       [
         "request",
         "partial",
+        "interrupted",
         "pending",
         "error",
         "running",
@@ -272,7 +300,7 @@ export function persist(w) {
       return undefined;
     return v;
   });
-  if (queue.get(w.uid)?.state === state) return;
+  if (queue.get(w.uid)?.state === state) return queue.get(w.uid).next;
   return enqueue(w.uid, state);
 }
 export function enqueue(uid, state) {
@@ -280,9 +308,20 @@ export function enqueue(uid, state) {
     .catch(() => {})
     .then(() => api("pin", uid, state ? JSON.parse(state) : null));
   queue.set(uid, { state, next });
+  if (!state)
+    next.then(
+      () => {
+        if (queue.get(uid)?.next === next) queue.delete(uid);
+      },
+      () => {},
+    );
   next.catch(() => {
     if (queue.get(uid)?.next === next) queue.delete(uid);
     toast(tr("会话保存失败"));
   });
   return next;
+}
+export async function flushPins(sessions) {
+  for (const s of sessions) if (s.pinned) persist(s);
+  await Promise.all([...queue.values()].map((entry) => entry.next));
 }

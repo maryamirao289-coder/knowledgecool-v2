@@ -17,6 +17,9 @@ knowledge_base_build_*/
 
 # Local user data should stay outside the repository
 config.json
+config.original-*.json
+wallpaper.json
+/pinned/
 usage_stats.json
 .venv/
 node_modules/
@@ -26,3 +29,4 @@ ui-dist/
 .ruff_cache/
 /*.exe
 /更新规划.txt
+/抖音/

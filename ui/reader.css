@@ -1,0 +1,434 @@
+[hidden] {
+  display: none !important;
+}
+.reader {
+  container-type: inline-size;
+  position: relative;
+}
+.catalog footer {
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.catalog footer button {
+  gap: 5px;
+  padding: 8px 7px;
+}
+.catalog footer button.icon {
+  padding: 7px;
+}
+.catalog .entry button {
+  grid-template-columns: minmax(0, 1fr);
+}
+.catalog .entry .snippet {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+#documents {
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+  min-height: 0;
+}
+#documents .entry {
+  margin: 0;
+  border-bottom: 4px solid transparent;
+  background-clip: padding-box;
+}
+#documents .entry button {
+  padding: 9px 8px;
+  min-height: 0;
+  max-height: 100%;
+}
+#documents .entry button:focus-visible {
+  outline-offset: -3px;
+}
+#documents .snippet {
+  max-height: 40px;
+}
+#documents .entry input {
+  flex: none;
+}
+#bulk {
+  gap: 4px;
+}
+#bulk button {
+  white-space: nowrap;
+  font-size: 12px;
+  flex: none;
+}
+#bulk .icon {
+  width: 29px;
+  height: 30px;
+}
+.organize #batchValue {
+  flex: 1;
+  min-width: 0;
+}
+.organize #tagMode {
+  max-width: 40%;
+}
+#bulk small {
+  font-size: 12px;
+  flex: none;
+}
+.search:focus-within,
+.model:focus-within {
+  border-color: var(--active);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--active) 10%, transparent);
+}
+.readerBar {
+  padding: 11px 14px;
+  gap: 4px;
+  background: var(--surface);
+}
+.readerBar > .icon,
+.readerBar .moreWrap > button {
+  padding: 7px;
+}
+.readerBar .icon.on {
+  color: var(--active);
+}
+.readerBar strong.grow {
+  min-width: 0;
+  font-size: 14px;
+  padding: 0 3px;
+}
+.readerBar button.readerRaw {
+  padding: 6px 8px;
+  gap: 6px;
+  color: var(--active);
+}
+.moreWrap {
+  position: relative;
+}
+.docMenu {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  z-index: 4;
+  box-shadow: 0 10px 40px #0719331f;
+  min-width: 146px;
+}
+.docMenu button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 9px 12px;
+}
+.docMenu .smallAction {
+  display: none;
+}
+.docMenu .red {
+  border-top: 1px solid var(--line);
+  margin-top: 2px;
+}
+.readInfo {
+  padding: 4px 17px;
+  border-bottom: 1px solid var(--line);
+  min-height: 32px;
+}
+.readInfo button,
+.readInfo small {
+  font-size: 12px;
+}
+.readInfo button {
+  padding: 3px 6px;
+}
+.readInfo svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+#matchBar {
+  gap: 3px;
+  flex: none;
+  white-space: nowrap;
+}
+#findLabel {
+  padding: 4px 9px;
+  max-width: 480px;
+  gap: 7px;
+}
+#findLabel input {
+  font-size: 13px;
+  min-width: 0;
+  padding: 0;
+}
+.readInfo:has(#findLabel:not([hidden])) {
+  padding: 5px 10px;
+  gap: 5px;
+}
+.largeInfo {
+  font-size: 12px;
+  line-height: 1.6;
+  background: var(--soft);
+  color: var(--text);
+  padding: 7px 16px;
+}
+#matchBar small {
+  font-variant-numeric: tabular-nums;
+}
+.activeMark {
+  background: #ffae42;
+  outline: 2px solid #cb710e;
+  outline-offset: 1px;
+}
+.readingBody {
+  position: relative;
+}
+.readingBody .grow.scroll {
+  overflow-anchor: none;
+}
+.readingBody article {
+  padding-bottom: max(180px, 57vh);
+}
+.outline {
+  position: relative;
+  padding: 0 9px 16px;
+  flex: none;
+}
+.outline h4 {
+  position: sticky;
+  top: 0;
+  padding: 18px 9px 13px;
+  margin: 0;
+  background: var(--surface);
+  font-size: 14px;
+}
+.outline button {
+  border-left: 2px solid transparent;
+  border-radius: 0 7px 7px 0;
+  margin-bottom: 2px;
+}
+.outline button.current {
+  border-color: var(--active);
+}
+.noteLink {
+  color: var(--active);
+  border-bottom: 1px dotted;
+  cursor: pointer;
+  font-weight: 500;
+}
+.noteLink:hover,
+.noteLink:focus-visible {
+  background: var(--soft);
+  border-bottom-style: solid;
+  outline-offset: 3px;
+}
+.noteLink.backlinkTarget {
+  background: var(--soft);
+  outline: 2px solid var(--active);
+  border-radius: 4px;
+  outline-offset: 2px;
+}
+.linkPanel {
+  width: clamp(222px, 19vw, 290px);
+  border-left: 1px solid var(--line);
+  padding: 0 10px 12px;
+  flex: none;
+  min-width: 0;
+}
+.linkHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  padding: 10px 0 7px 5px;
+  border-bottom: 1px solid var(--line);
+  gap: 3px;
+}
+.linkHead button {
+  padding: 6px;
+  color: var(--active);
+}
+.linkPanel .relationGroup h4 {
+  font-size: 12px;
+}
+.linkPanel .nodeItem {
+  padding: 7px 4px;
+}
+.linkPanel .nodeSymbol {
+  width: 25px;
+  height: 25px;
+}
+.linkPanel .nodeItem small {
+  font-size: 11px;
+}
+dialog:has(.editorBody) {
+  width: min(1180px, 94vw);
+  max-height: 95vh;
+  padding: 18px 22px 17px;
+}
+dialog:has(.editorBody) form {
+  margin-bottom: -8px;
+}
+dialog:has(.editorBody) .fields {
+  margin: 12px 0;
+  gap: 9px;
+}
+dialog:has(.editorBody) footer {
+  margin-top: 10px;
+  padding: 10px 0;
+  bottom: -17px;
+}
+dialog:has(.editorBody) h2 {
+  font-size: 19px;
+}
+dialog:has(.editorBody) .error {
+  font-size: 13px;
+  padding: 0 4px;
+}
+#noteFields input,
+#refPicker input {
+  flex: 1;
+}
+#noteFields select,
+#refPicker select {
+  max-width: 48%;
+}
+#refPicker input {
+  min-width: 0;
+}
+.editorTools button {
+  font-size: 13px;
+  padding: 6px 10px;
+  gap: 6px;
+}
+.editorTools svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.editorBody {
+  display: flex;
+  gap: 0;
+  min-height: 140px;
+  height: clamp(185px, 51vh, 610px);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  overflow: hidden;
+  background: var(--surface);
+}
+#noteBody,
+#notePreview {
+  flex: 1;
+  min-width: 0;
+  padding: 18px;
+}
+.editorBody {
+  position: relative;
+}
+#refMatches {
+  position: absolute;
+  z-index: 4;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 7px 22px #1218422b;
+  border: 1px solid var(--line);
+  padding: 4px;
+  overscroll-behavior: contain;
+}
+#refMatches button {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 6px;
+  gap: 18px;
+  color: var(--text);
+}
+#refMatches strong {
+  font-size: 13px;
+}
+#refMatches small {
+  font-size: 12px;
+  max-width: 62%;
+}
+#refMatches button[aria-selected="true"] {
+  background: var(--soft);
+  color: var(--active);
+}
+#refMatches button:hover {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+#noteBody {
+  font:
+    15px/1.8 Consolas,
+    "Microsoft YaHei UI",
+    monospace;
+  tab-size: 4;
+  background: color-mix(in srgb, var(--fade) 55%, var(--surface));
+}
+#noteBody:focus {
+  box-shadow: inset 0 0 0 1px var(--active);
+}
+#noteBody:not([hidden]) + #notePreview {
+  border-left: 1px solid var(--line);
+}
+#notePreview article {
+  font-size: 15px;
+}
+#notePreview article h1 {
+  font-size: 1.5em;
+}
+.discard {
+  font-size: 13px;
+  padding: 9px;
+  background: var(--fade);
+  border-radius: 9px;
+}
+@container (max-width:660px) {
+  .readerBar {
+    padding: 9px;
+    gap: 1px;
+  }
+  .readerBar .wideAction {
+    display: none;
+  }
+  .docMenu .smallAction {
+    display: flex;
+  }
+  .readerBar > .icon,
+  .readerBar .moreWrap > button {
+    padding: 6px;
+  }
+  .readerBar button.readerRaw {
+    font-size: 0;
+    gap: 0;
+    padding: 6px;
+  }
+  .linkPanel,
+  .outline:not([hidden]) {
+    position: absolute;
+    top: 5px;
+    right: 9px;
+    bottom: 9px;
+    width: min(270px, 82%);
+    max-height: 100%;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 26px #0f18331e;
+    border-radius: 11px;
+    z-index: 2;
+  }
+  .readingBody article {
+    padding: 25px 22px 64vh;
+  }
+}
+@media (max-height: 740px) {
+  .editorBody {
+    height: 36vh;
+  }
+  dialog:has(.editorBody) .fields {
+    gap: 7px;
+  }
+  .editorTools button {
+    padding: 4px 9px;
+  }
+}

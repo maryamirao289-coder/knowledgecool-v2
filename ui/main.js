@@ -7,6 +7,7 @@ import {
   illustrate,
   persist,
   enqueue,
+  flushPins,
   wallpaper,
 } from "./extras";
 import { tr, setLanguage, english } from "./lang";
@@ -22,7 +23,6 @@ import {
   modal,
   toast,
   icons,
-  num,
   copy,
 } from "./view";
 import {
@@ -35,10 +35,28 @@ import {
   exportItem,
   saveSummary,
 } from "./sessions";
-import { render } from "./markdown";
+import {
+  conversation,
+  partial,
+  paintBatch,
+  refreshFiles,
+  batchExport,
+  viewImage,
+} from "./conversation";
+import "./conversation.css";
 import { logo, mountains } from "./art";
-import { library, resetLibrary } from "./library";
-import { consoleView, settings } from "./settings";
+import {
+  library,
+  resetLibrary,
+  selectDocument,
+  prepareSearch,
+} from "./library";
+import { suggestions } from "./suggestions";
+import { graphView, resetGraph, focusGraph, remapGraph } from "./graph";
+import { settings } from "./settings";
+import { consoleView } from "./dashboard";
+import { help } from "./help";
+import { hasUnsavedChat, needsExitWarning } from "./unsaved";
 
 const modes = {
   keyword: "关键词",
@@ -52,6 +70,39 @@ let cfg,
   w = workspace(),
   sessions = [w];
 const main = $("main");
+let releaseView;
+function go(next) {
+  page = next;
+  draw();
+}
+function searchNotes(query) {
+  prepareSearch(query);
+  go("library");
+  $("#search")?.select();
+}
+function openDocument(key, section = "") {
+  selectDocument(key, section, page === "graph");
+  go("library");
+}
+function changePaths(changed) {
+  remapGraph(changed);
+  for (const session of sessions) {
+    let dirty = false;
+    for (const t of session.items) {
+      for (const key of ["file", "summaryFile", "autoFile", "savedFile"]) {
+        if (t[key] && changed.has(t[key])) {
+          t[key] = changed.get(t[key]);
+          dirty = true;
+        }
+      }
+    }
+    if (dirty) persist(session);
+  }
+}
+function openGraph(key) {
+  focusGraph(key);
+  go("graph");
+}
 const model = () => w.profile || cfg.selected_api_profile;
 const choose = async (changes) => {
   cfg = await api("configure", changes);
@@ -60,15 +111,21 @@ const choose = async (changes) => {
 function bindings() {
   if (w.manual || w.items.length) return;
   const map = cfg.mode_model_bindings;
+  if (w.profile && !Object.hasOwn(cfg.api_profiles, w.profile)) return;
   const name = (w.length === "detailed" && map.detailed) || map[w.mode];
-  w.profile = name && cfg.api_profiles[name] ? name : cfg.selected_api_profile;
+  w.profile =
+    name && Object.hasOwn(cfg.api_profiles, name)
+      ? name
+      : cfg.selected_api_profile;
 }
 function sidebar() {
-  $("#side").innerHTML = `<div class="brand">${logo}${tr("知识库")}</div>
+  $("#side").innerHTML =
+    `<div class="brand">${logo}${tr("知识库")}${b("help", "circle-help", "", "icon help", tr("使用指南") + "  F1")}</div>
  ${b("new", "plus", tr("新建会话"), "primary new", tr("新建会话  Ctrl + N"))}
  <nav>${[
    ["home", "layers", tr("工作台")],
    ["library", "library", tr("我的文档")],
+   ["graph", "waypoints", tr("知识图谱")],
    ["console", "chart-no-axes-column", tr("控制台")],
  ]
    .map(([p, icon, label]) => b(p, icon, label, p === page ? "selected" : ""))
@@ -80,7 +137,7 @@ function sidebar() {
 }
 function top() {
   $("#bar").innerHTML =
-    `<strong>${{ home: tr("工作台"), library: tr("我的文档"), console: tr("控制台") }[page]}</strong>
+    `<strong>${{ home: tr("工作台"), library: tr("我的文档"), graph: tr("知识图谱"), console: tr("控制台") }[page]}</strong>
  <div class="grow"></div><label class="model">${i("cpu")}${select("model", identity(Object.keys(cfg.api_profiles)), model())}</label>
  ${select("language", { zh: "简体中文", en: "English" }, cfg.language || "zh")}${b("theme", "palette", tr("外观"))}`;
   $("#language").onchange = async (e) => {
@@ -88,14 +145,44 @@ function top() {
     setLanguage(cfg.language);
     draw();
   };
-  if (!cfg.api_profiles[model()])
-    $("#model").prepend(
-      new Option(tr("原接口已删除，请手动选择模型"), "", true, true),
+  const valid = Object.hasOwn(cfg.api_profiles, model());
+  const canBind =
+    !w.items.length && Object.values(cfg.mode_model_bindings).some(Boolean);
+  if (canBind && w.manual)
+    $("#model").append(new Option(tr("恢复按模式选择"), ""));
+  if (!valid) {
+    const missing = new Option(
+      tr("原接口已删除，请手动选择模型"),
+      "",
+      true,
+      true,
     );
+    missing.disabled = true;
+    $("#model").prepend(missing);
+  }
+  $("#model").setAttribute("aria-label", tr("调用模型"));
+  $("#model").title =
+    tr(canBind && !w.manual ? "按模式选择" : "当前会话模型") +
+    " · " +
+    (valid
+      ? cfg.api_profiles[model()].model
+      : tr("原接口已删除，请手动选择模型"));
   $("#model").disabled = w.running;
   $("#model").onchange = async (e) => {
     const current = w,
       name = e.target.value;
+    if (!name && canBind) {
+      await choose({ manual_model: false });
+      if (!current.items.length) {
+        current.manual = false;
+        current.profile = cfg.selected_api_profile;
+        if (w === current) bindings();
+        persist(current);
+      }
+      draw();
+      return;
+    }
+    if (!Object.hasOwn(cfg.api_profiles, name)) return;
     current.profile = name;
     current.manual = true;
     persist(current);
@@ -104,14 +191,20 @@ function top() {
   };
 }
 function draw() {
+  releaseView?.();
+  releaseView = null;
   persist(w);
   main.onclick = null;
   sidebar();
   top();
   main.className = page;
-  if (page === "library") library(main, cfg);
-  else if (page === "console") consoleView(main, cfg, sessions);
-  else if (w.items.length) conversation();
+  if (page === "library")
+    releaseView = library(main, cfg, { openGraph, go, changePaths });
+  else if (page === "graph")
+    releaseView = graphView(main, { openDocument, go });
+  else if (page === "console") releaseView = consoleView(main, cfg, sessions);
+  else if (w.items.length)
+    releaseView = conversation(main, w, { draw, saveControls, connectSave });
   else composer();
   icons();
 }
@@ -166,10 +259,16 @@ function composer() {
  <span class="grow"></span><small>Ctrl + Enter</small>${b("send", "arrow-up", w.batch ? tr("开始批量提问") : tr("发送问题"), "primary send")}</div>
  </section>
  <div class="row preferences wrap">${saveControls()}<span class="truncate" title="${esc(cfg.output_dir)}">${esc(cfg.output_dir)}</span></div>
+ <div id="quickNotes" hidden></div><div id="ideas">
  <div class="row exampleTitle">${i("lightbulb")} ${tr("试试这些主题")}</div>
  <div class="examples row wrap">${example.map((t) => b("example", "", t, "", t, t)).join("")}</div>
- </div>`;
+ </div></div>`;
   connectSave();
+  releaseView = suggestions(
+    w.mode === "keyword" && !w.batch && cfg.local_suggestions !== false,
+    openDocument,
+    searchNotes,
+  );
   $("#draft").oninput = (e) => {
     w.draft = e.target.value;
   };
@@ -217,58 +316,6 @@ document.addEventListener("paste", (e) => {
     attach(e.clipboardData.files[0]);
   }
 });
-function conversation() {
-  const t = active(w);
-  const done = w.items.filter((x) => x.messages.length).length;
-  const has = !!t.messages.length;
-  main.innerHTML = `<div class="conversation">
- <div class="row wrap toolbar">${w.batch ? select("items", Object.fromEntries(w.items.map((x, j) => [j, (x.pending ? "…" : x.error ? "!" : x.messages.length ? "✓" : "○") + " " + (j + 1) + ". " + x.question])), String(w.index)) : `<strong class="truncate">${esc(t.question)}</strong>`}
- <small>${w.batch ? done + "/" + w.items.length + " · " : ""}${t.estimate ? "≈" : ""}${num(t.usage)} Token</small><span class="grow"></span>
- ${w.running ? b("stop", "circle-stop", w.stop ? tr("正在中止") : tr("中止回答"), "danger") : ""}
- ${has ? b("latest", "download", tr("保存最新回答")) + b("full", "files", tr("保存完整会话")) + b("illustrate", "image", tr("生图")) + b("summary", "sparkles", tr("AI 综合总结"), "soft") : ""}</div>
- <div class="scroll" id="reading"><div class="paper">${w.image ? `<img class="attachment" src="${esc(w.image)}">` : ""}
- ${t.messages.map((m, j) => (m.role === "user" ? `<div class="question">${esc(m.content)}</div>` : `<div class="answerMeta row">${i("sparkles")}${esc(m.model)}<small>${m.seconds}${tr(" 秒")} · ${m.usage.estimated ? "≈" : ""}${num(m.usage.total)} Token</small><span class="grow"></span>${b("copy", "copy", tr("复制"), "", tr("复制回答"), j)}</div><article data-index="${j}"></article>`)).join("")}
- ${t.summary ? `<details open><summary>${tr("综合总结")} · ${esc(t.summaryFile || tr("未保存"))}</summary>${t.summaryFile ? "" : b("saveSummary", "save", tr("重新保存总结"), "soft")}<article id="summary"></article></details>` : ""}
- ${!has || t.pending === "追问" ? `<div class="question">${esc(has ? t.draft : t.question)}</div>` : ""}
- ${t.pending ? `<div class="row loading">${i("loader-circle")}${esc(t.profile)} · ${tr(t.pending)}… <span id="elapsed"></span></div><article id="partial"></article>` : ""}
- ${t.graphic ? `<figure><img class="graphic" src="${esc(t.graphic.image)}"><figcaption>${esc(t.graphic.name)}</figcaption></figure>` : ""}
- ${t.error ? `<div class="error">${esc(tr(t.error))}</div>` : ""}
- ${!w.running && (t.error || !has) ? b("retry", "rotate-cw", has ? tr("重新尝试") : tr("生成此题"), "soft") : !t.pending && !has ? tr("等待生成…") : ""}
- </div></div>
- <section class="reply card"><div class="row"><textarea id="follow" rows="2" placeholder="${tr("继续追问，保留当前问题的完整上下文…")}" ${!has || w.running ? "disabled" : ""}>${esc(t.draft)}</textarea>${b("send", "arrow-up", "", "primary icon", tr("发送追问 Ctrl + Enter"))}</div>
- <div class="row wrap preferences">${saveControls()}<span class="grow"></span><small>${tr("Ctrl + Enter 发送")}</small></div></section>
- </div>`;
-  if (w.batch)
-    $("#items").onchange = (e) => {
-      w.index = +e.target.value;
-      draw();
-    };
-  $("#follow").oninput = (e) => (t.draft = e.target.value);
-  connectSave();
-  main
-    .querySelectorAll("article[data-index]")
-    .forEach((el) => render(el, t.messages[el.dataset.index].content));
-  if ($("#summary")) render($("#summary"), t.summary);
-  partial(t);
-  const nodes = main.querySelectorAll(
-    ".question,details,.error,figure,.loading",
-  );
-  const reading = $("#reading");
-  if (t.position != null) reading.scrollTop = t.position;
-  else if (nodes.length)
-    nodes[nodes.length - 1].scrollIntoView({ block: "start" });
-  reading.onscroll = () => {
-    if (reading.isConnected && !t.pending) t.position = reading.scrollTop;
-  };
-}
-function partial(t) {
-  if ($("#partial")) {
-    const sc = $("#reading"),
-      bottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
-    $("#partial").textContent = t.partial;
-    if (bottom) sc.scrollTop = sc.scrollHeight;
-  }
-}
 function notify(s, part = false, changed = null) {
   if (!part) persist(s);
   if (part) {
@@ -283,36 +330,18 @@ function notify(s, part = false, changed = null) {
     changed !== active(s) &&
     $("#items")
   ) {
-    const select = $("#items");
-    const index = w.items.indexOf(changed);
-    select.options[index].textContent =
-      (changed.pending
-        ? "…"
-        : changed.error
-          ? "!"
-          : changed.messages.length
-            ? "✓"
-            : "○") +
-      " " +
-      (index + 1) +
-      ". " +
-      changed.question;
-    $(".toolbar small").textContent =
-      w.items.filter((x) => x.messages.length).length +
-      "/" +
-      w.items.length +
-      " · " +
-      (active(w).estimate ? "≈" : "") +
-      num(active(w).usage) +
-      " Token";
+    paintBatch(w, changed);
     return;
   }
   if (s === w && page === "home") draw();
-  else sidebar();
+  else {
+    if (s === w && $("#model")) $("#model").disabled = !!w.running;
+    sidebar();
+  }
 }
 function send(summary = false) {
   if (w.running) return toast(tr("当前会话正在生成"));
-  if (!cfg.api_profiles[model()])
+  if (!Object.hasOwn(cfg.api_profiles, model()))
     return toast(tr("原接口已删除，请手动选择模型"));
   w.profile = model();
   const stream = cfg.api_profiles[model()].stream;
@@ -353,19 +382,12 @@ function close(s) {
   draw();
 }
 async function act(a, v) {
-  if (["home", "library", "console"].includes(a)) {
-    page = a;
-    return draw();
-  }
+  if (["home", "library", "graph", "console"].includes(a)) return go(a);
+  if (a === "help") return help();
   if (a === "settings")
     return settings(
-      {
-        ...cfg,
-        selected_api_profile: cfg.api_profiles[model()]
-          ? model()
-          : cfg.selected_api_profile,
-      },
-      async (delta) => {
+      cfg,
+      async (delta, activate) => {
         if (sessions.some((s) => s.running))
           throw Error(tr("有会话正在生成，请完成后再更改接口配置"));
         const names = new Map(
@@ -374,7 +396,7 @@ async function act(a, v) {
             key,
           ]),
         );
-        const changed = delta.selected_api_profile !== names.get(model());
+        const changed = !!activate;
         await choose({
           ...delta,
           manual_model: !!(changed || cfg.manual_model),
@@ -388,15 +410,29 @@ async function act(a, v) {
           }
           persist(session);
         }
+        if (Object.hasOwn(cfg.api_profiles, model())) bindings();
         draw();
       },
+      model(),
     );
   if (a === "directory") return api("directory", false);
   if (a === "folder") {
     if (sessions.some((s) => s.running))
       return toast(tr("请等生成完成后切换保存位置"));
-    cfg = await api("directory", true);
+    const next = await api("directory", true);
+    if (cfg.output_dir === next.output_dir) return;
+    cfg = next;
+    for (const s of sessions) {
+      for (const t of s.items) {
+        t.file = "";
+        t.summaryFile = "";
+        t.autoFile = "";
+        t.savedFile = "";
+      }
+      persist(s);
+    }
     resetLibrary();
+    resetGraph();
     return draw();
   }
   if (a === "theme")
@@ -411,8 +447,7 @@ async function act(a, v) {
         tr("取消常驻"),
         tr("删除本地会话副本，当前窗口仍保留对话。"),
         async () => {
-          s.pinned = false;
-          await enqueue(s.uid, null);
+          await removePin(s);
           draw();
         },
         tr("确认"),
@@ -437,16 +472,17 @@ async function act(a, v) {
   if (a === "illustrate" && w.running) return toast(tr("当前会话正在生成"));
   if (a === "illustrate" && !w.running)
     return illustrate(cfg, w, active(w), notify);
-  if (a === "new") {
+  if (a === "new" || a === "askKeyword") {
     persist(w);
     if (sessions.length >= 10)
       return toast(tr("已暂存 10 个会话，请先关闭一个"));
     w = Object.assign(workspace(), {
       profile: model(),
-      manual: w.manual || !!w.items.length,
+      manual: !!w.manual,
       fmt: w.fmt,
       length: w.length,
-      mode: w.mode,
+      mode: a === "askKeyword" ? "keyword" : w.mode,
+      draft: a === "askKeyword" ? v : "",
       prompt: w.prompt,
       promptName: w.promptName,
     });
@@ -465,7 +501,7 @@ async function act(a, v) {
   if (a === "close") {
     const s = sessions[v];
     if (s.running) return toast(tr("会话仍在生成"));
-    return s.pinned || s.items.length || s.draft
+    return s.pinned || s.items.length || hasUnsavedChat(s, cfg.custom_prompts)
       ? modal(
           tr("关闭会话"),
           s.pinned
@@ -473,8 +509,7 @@ async function act(a, v) {
             : tr("未保存的内容将随会话关闭而清除。"),
           async () => {
             if (s.pinned) {
-              s.pinned = false;
-              await enqueue(s.uid, null);
+              await removePin(s);
             }
             close(s);
           },
@@ -495,6 +530,8 @@ async function act(a, v) {
   if (a === "example") {
     w.draft = w.batch && w.draft ? w.draft + "\n" + v : v;
     $("#draft").value = w.draft;
+    $("#draft").dispatchEvent(new Event("input"));
+    persist(w);
     return $("#draft").focus();
   }
   if (a === "storePrompt" && !w.prompt.trim())
@@ -532,18 +569,64 @@ async function act(a, v) {
       true,
     );
   if (a === "stop") {
-    if (w.stop || !w.request) return;
+    if (w.stop || !w.running) return;
     w.stop = true;
     const id = w.request;
+    const stopping = id ? api("cancel", id) : null;
     draw();
-    await api("cancel", id);
+    if (stopping) await stopping;
     return;
   }
   if (a === "send" || a === "summary" || a === "retry")
     return send(
       a === "summary" || (a === "retry" && active(w)?.retryKind === "AI总结"),
     );
-  if (a === "latest" || a === "full") return exportItem(w, active(w), a);
+  if (a === "resume" && w.batch && !w.running) {
+    const missing = w.items.filter((t) => !t.messages.length);
+    if (!missing.length) return;
+    if (!Object.hasOwn(cfg.api_profiles, model()))
+      return toast(tr("原接口已删除，请手动选择模型"));
+    w.index = w.items.indexOf(missing[0]);
+    return execute(
+      w,
+      missing,
+      model(),
+      notify,
+      false,
+      cfg.api_profiles[model()].stream,
+    );
+  }
+  if (a === "readSaved" && v) return openDocument(v);
+  if (a === "copyPart") return copy(active(w).interrupted);
+  if (a === "viewImage" && w.image)
+    return viewImage(
+      w.image,
+      tr(w.items.length ? "查看发送的图片" : "查看原图"),
+    );
+  if (a === "removeImage" && !w.items.length) {
+    loadingImages.delete(w);
+    w.image = "";
+    draw();
+    $("#draft").focus();
+    return;
+  }
+  if (a === "viewGraphic") return viewImage(active(w).graphic.image);
+  if (a === "saveBatch" && !w.running) {
+    const current = w;
+    return batchExport(current, (item) => {
+      persist(current);
+      if (w === current && page === "home" && active(w) === item)
+        refreshFiles(item);
+    });
+  }
+  if (a === "latest" || a === "full") {
+    const current = w,
+      t = active(w);
+    await exportItem(current, t, a);
+    persist(current);
+    if (page === "home" && active(w) === t) refreshFiles(t);
+    return;
+  }
   if (a === "saveSummary") {
     const t = active(w);
     await saveSummary(t);
@@ -557,7 +640,33 @@ document.onclick = (e) => {
     act(button.dataset.act, button.dataset.val);
 };
 document.onkeydown = (e) => {
-  if ($("dialog").open || !e.ctrlKey || e.isComposing) return;
+  if ($("dialog").open || e.isComposing) return;
+  if (e.key === "F1") {
+    e.preventDefault();
+    return help();
+  }
+  if (page === "library") {
+    if (
+      e.altKey &&
+      !e.ctrlKey &&
+      !e.target.matches("input,textarea") &&
+      ["ArrowLeft", "ArrowRight"].includes(e.key)
+    ) {
+      e.preventDefault();
+      $(
+        e.key === "ArrowLeft" ? "[data-act=prevDoc]" : "[data-act=nextDoc]",
+      )?.click();
+      return;
+    }
+    if (e.ctrlKey && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      const trigger = $("[data-act=findInNote]");
+      if (trigger) trigger.click();
+      else $("#search")?.select();
+      return;
+    }
+  }
+  if (!e.ctrlKey) return;
   if (e.key === "Enter" && page === "home") {
     e.preventDefault();
     send();
@@ -568,9 +677,12 @@ document.onkeydown = (e) => {
   }
   if (e.key === "k") {
     e.preventDefault();
-    page = "library";
-    draw();
-    $("#search")?.focus();
+    searchNotes();
+  }
+  if (e.key === "g") {
+    e.preventDefault();
+    go("graph");
+    $("#mapSearch")?.focus();
   }
 };
 setInterval(() => {
@@ -579,6 +691,29 @@ setInterval(() => {
       Math.floor((Date.now() - active(w).start) / 1000) + tr(" 秒");
 }, 500);
 let draftTimer;
+async function removePin(session) {
+  session.pinned = false;
+  try {
+    await enqueue(session.uid, null);
+  } catch (err) {
+    session.pinned = true;
+    throw err;
+  }
+}
+window.prepareExit = async () => {
+  const dialog = $("dialog");
+  if (dialog.open && dialog.querySelector("form")?.inert) return "saving";
+  const editing = dialog.open && dialog.hasUnsavedChanges?.();
+  clearTimeout(draftTimer);
+  try {
+    await flushPins(sessions);
+    if (editing) return "editing";
+    if (sessions.some((s) => s.running)) return "busy";
+    return needsExitWarning(sessions, cfg) ? "temporary" : "ready";
+  } catch {
+    return "failed";
+  }
+};
 document.addEventListener("input", (e) => {
   if (["draft", "follow", "prompt"].includes(e.target.id) && w.pinned) {
     const target = w;
@@ -589,7 +724,17 @@ document.addEventListener("input", (e) => {
 window.onunhandledrejection = (e) =>
   toast(e.reason?.message || String(e.reason));
 window.addEventListener("dragover", (e) => e.preventDefault());
-window.addEventListener("drop", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  if (
+    !$("dialog").open &&
+    page === "home" &&
+    w.mode === "vision" &&
+    !w.items.length &&
+    e.dataTransfer.files[0]
+  )
+    attach(e.dataTransfer.files[0]);
+});
 async function boot() {
   cfg = await api("config");
   document.documentElement.dataset.theme = cfg.theme;
@@ -603,7 +748,15 @@ async function boot() {
       ...workspace(),
       ...p,
       running: false,
-      items: p.items.map((t) => ({ ...thread(t.question), ...t, pending: "" })),
+      pinned: true,
+      request: null,
+      stop: false,
+      items: (p.items || []).map((t) => ({
+        ...thread(t.question),
+        ...t,
+        pending: "",
+        partial: "",
+      })),
     }));
     for (const session of sessions) {
       const first = session.items[0]?.messages[0];
@@ -618,6 +771,29 @@ async function boot() {
   bindings();
   draw();
   document.body.dataset.ready = "true";
+  if (window.pywebview.api.warnings) {
+    const warnings = await api("warnings");
+    if (warnings?.length)
+      modal(
+        tr("部分数据未载入"),
+        warnings.map((text) => "<p>" + esc(tr(text)) + "</p>").join(""),
+        () => {},
+        tr("知道了"),
+      );
+  }
 }
-if (window.pywebview?.api) boot();
-else window.addEventListener("pywebviewready", boot, { once: true });
+function start() {
+  boot().catch((err) => {
+    main.innerHTML =
+      '<section class="empty"><h2>' +
+      tr("启动未完成") +
+      "</h2><p>" +
+      esc(err.message) +
+      '</p><button type="button" class="soft" id="retryBoot">' +
+      tr("重新尝试") +
+      "</button></section>";
+    $("#retryBoot").onclick = () => location.reload();
+  });
+}
+if (window.pywebview?.api) start();
+else window.addEventListener("pywebviewready", start, { once: true });

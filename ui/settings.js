@@ -1,6 +1,5 @@
-import { tr, english } from "./lang";
+import { tr } from "./lang";
 import {
-  api,
   $,
   i,
   esc,
@@ -10,11 +9,10 @@ import {
   identity,
   modal,
   toast,
-  icons,
-  num,
   field,
 } from "./view";
-export function settings(cfg, save) {
+import "./settings.css";
+export function settings(cfg, save, current = cfg.selected_api_profile) {
   const profiles = structuredClone(cfg.api_profiles);
   const bindings = { ...cfg.mode_model_bindings };
   const keys = {
@@ -24,36 +22,123 @@ export function settings(cfg, save) {
     custom: tr("自定义"),
     detailed: tr("详细优先"),
   };
-  let name = cfg.selected_api_profile;
+  let name = Object.hasOwn(profiles, current)
+    ? current
+    : cfg.selected_api_profile;
+  let active = Object.hasOwn(profiles, current) ? current : "";
+  let preferred = cfg.selected_api_profile,
+    explicit = false;
   const img = cfg.image_api || {};
   const vars = Object.keys(profiles);
   for (const k of vars) profiles[k].original = k;
   modal(
     tr("模型管理"),
-    `<div class="row"><div class="grow" id="selector"></div><button id="add" type="button">${i("plus")}${tr("新建接口")}</button><button id="remove" type="button" class="red">${tr("删除")}</button></div>
- <div id="editor"></div>
- <h4>${tr("默认模型")} <small>${tr("详细回答绑定优先于提问模式")}</small></h4><div id="bind" class="grid"></div>
- <details><summary>${tr("独立生图接口")}</summary><small>POST /images/generations</small>
+    `<div class="settingsTabs row" role="group" aria-label="${tr("模型管理")}">
+    ${b("prefTab", "cpu", tr("接口配置"), "on", "", "chat")}
+    ${b("prefTab", "sliders-horizontal", tr("默认模型"), "", "", "modes")}
+    ${b("prefTab", "image", tr("生图"), "", "", "images")}
+    ${b("prefTab", "settings", tr("密钥保护"), "", "", "safety")}
+  </div>
+ <section data-pref="chat"><div class="row"><div class="grow" id="selector"></div><button type="button" id="useProfile"></button><button id="add" type="button">${i("plus")}${tr("新建接口")}</button><button id="remove" type="button" class="red">${tr("删除")}</button></div>
+ <div id="editor"></div></section>
+ <section data-pref="modes" hidden><h4>${tr("默认模型")} <small>${tr("详细回答绑定优先于提问模式")}</small></h4><div id="bind" class="grid"></div><small>${tr("手动选择的模型优先。新会话可从顶部模型列表恢复按模式选择。")}</small></section>
+ <section data-pref="images" hidden><h4>${tr("独立生图接口")}</h4><small>POST /images/generations</small>
  <div class="grid">${field(tr("API 地址"), input("imgBase", img.base_url, "https://api.example.com/v1"))}${field(tr("生图模型"), input("imgModel", img.model))}</div>
- ${field("API Key", input("imgKey", "", img.has_key ? tr("已保存，留空保留原密钥") : "", "password"))}<label><input type="checkbox" id="imgClear"> ${tr("清除已存密钥")}</label></details>`,
+ ${field("API Key", input("imgKey", "", img.key_locked ? tr("无法读取，请重新输入") : img.has_key ? tr("已保存，留空保留原密钥") : "", "password"))}<label><input type="checkbox" id="imgClear"> ${tr("清除已存密钥")}</label></section>
+ <section data-pref="safety" hidden>
+   <label class="toggle"><input type="checkbox" id="protectKeys" ${cfg.protect_keys ? "checked" : ""}> <strong>${tr("使用 Windows 账户保护本机 API 密钥")}</strong></label>
+   <p class="keyNotice">${tr("保存后，所有问答和生图接口的密钥均由 Windows DPAPI 保护。更换电脑或账户后可能需要重新填写。")}</p>
+   <small>${tr("密钥保护不包含常驻会话、笔记或之前的备份。请妥善保留原始密钥。")}</small>
+   <div id="keyNotice"></div>
+ </section>`,
     async () => {
-      commit();
-      await save({
-        image_api: {
-          base_url: $("#imgBase").value.trim(),
-          model: $("#imgModel").value.trim(),
-          ...($("#imgKey").value || $("#imgClear").checked
-            ? { api_key: $("#imgKey").value.trim() }
-            : {}),
+      try {
+        commit();
+      } catch (err) {
+        tab("chat");
+        throw err;
+      }
+      if (
+        cfg.protect_keys &&
+        !$("#protectKeys").checked &&
+        !$("#plainConsent")?.checked
+      ) {
+        tab("safety");
+        throw Error(tr("请确认是否使用明文保存密钥"));
+      }
+      await save(
+        {
+          protect_keys: $("#protectKeys").checked,
+          image_api: {
+            base_url: $("#imgBase").value.trim(),
+            model: $("#imgModel").value.trim(),
+            ...($("#imgKey").value || $("#imgClear").checked
+              ? {
+                  api_key: $("#imgClear").checked
+                    ? ""
+                    : $("#imgKey").value.trim(),
+                }
+              : {}),
+          },
+          selected_api_profile: explicit
+            ? active
+            : preferred || Object.keys(profiles)[0],
+          api_profiles: Object.fromEntries(
+            Object.entries(profiles).map(([key, p]) => {
+              const { keyAddress, ...item } = p;
+              return [key, item];
+            }),
+          ),
+          mode_model_bindings: bindings,
         },
-        selected_api_profile: name,
-        api_profiles: profiles,
-        mode_model_bindings: bindings,
-      });
+        explicit ? active : "",
+      );
       toast(tr("设置已保存"));
     },
     tr("保存全部设置"),
   );
+  function tab(name) {
+    for (const el of document.querySelectorAll("dialog [data-pref]"))
+      el.hidden = el.dataset.pref !== name;
+    for (const btn of document.querySelectorAll(".settingsTabs button")) {
+      const active = btn.dataset.val === name;
+      btn.classList.toggle("on", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
+    $("dialog").scrollTop = 0;
+    $("#dialog-error").textContent = "";
+  }
+  $(".settingsTabs").onclick = (e) => {
+    const btn = e.target.closest("[data-val]");
+    if (!btn) return;
+    if (btn.dataset.val !== "chat" && !$('[data-pref="chat"]').hidden) {
+      try {
+        commit();
+        show();
+      } catch (error) {
+        $("#dialog-error").textContent = error.message;
+        return;
+      }
+    }
+    tab(btn.dataset.val);
+  };
+  const policy = () => {
+    $("#keyNotice").innerHTML = $("#protectKeys").checked
+      ? `<small class="green">${tr("保存全部设置后启用保护")}</small>`
+      : cfg.protect_keys
+        ? `<label class="toggle red"><input type="checkbox" id="plainConsent">${tr("确认关闭保护，改用明文保存密钥")}</label>`
+        : `<small>${tr("当前密钥以明文保存在本机配置中。")}</small>`;
+  };
+  $("#imgClear").onchange = (e) => ($("#imgKey").disabled = e.target.checked);
+  $("#imgBase").oninput = () => clearTypedKey($("#imgKey"));
+  function clearTypedKey(field) {
+    if (!field.value) return;
+    field.value = "";
+    $("#dialog-error").textContent = tr("接口地址已改动，请重新填写密钥。");
+  }
+  $("#protectKeys").onchange = policy;
+  policy();
+  tab("chat");
   function commit() {
     const next = $("#profileName").value.trim();
     if (
@@ -66,20 +151,42 @@ export function settings(cfg, save) {
     p.base_url = $("#base").value.trim().replace(/\/+$/, "");
     p.model = $("#modelName").value.trim();
     p.provider = $("#provider").value;
-    p.vision_responses = $("#visionResponses").checked;
+    p.api_format = $("#apiFormat").value;
+    p.vision_responses =
+      p.api_format === "chat" && $("#visionResponses").checked;
+    p.stream_usage = $("#streamUsage").checked;
     p.stream = $("#stream").checked;
-    if ($("#secret").value || $("#clearKey").checked)
-      p.api_key = $("#secret").value.trim();
+    p.no_retry = $("#noRetry").checked;
+    if ($("#secret").value || $("#clearKey").checked) {
+      p.api_key = $("#clearKey").checked ? "" : $("#secret").value.trim();
+      p.has_key = !!p.api_key;
+      p.key_locked = false;
+      if (p.api_key) p.keyAddress = p.base_url;
+    }
+    if (p.api_key && p.keyAddress && p.base_url !== p.keyAddress)
+      throw Error(tr("地址已改变，请重新填写该接口的密钥"));
     if (next !== name) {
       profiles[next] = p;
       delete profiles[name];
       for (const k in bindings) if (bindings[k] === name) bindings[k] = next;
+      if (active === name) active = next;
+      if (preferred === name) preferred = next;
       name = next;
     }
   }
   function show() {
+    const selected = active === name;
+    const use = $("#useProfile");
+    use.className = selected ? "activeProfile" : "soft";
+    use.textContent = tr(selected ? "当前模型" : "设为当前");
+    use.disabled = selected;
     $("#dialog-error").textContent = "";
     const p = profiles[name];
+    const format =
+      p.api_format ||
+      (!p.vision_responses && /\/responses\/?$/.test(p.base_url)
+        ? "responses"
+        : "chat");
     const providers = identity(Object.keys(cfg.presets));
     $("#selector").innerHTML = select(
       "profile",
@@ -88,11 +195,18 @@ export function settings(cfg, save) {
     );
     $("#editor").innerHTML = `<div class="grid">
  ${field(tr("配置名称"), input("profileName", name))}${field(tr("服务商预设"), select("provider", providers, p.provider || "其他兼容接口"))}
- ${field(tr("API 地址"), input("base", p.base_url))}${field(tr("模型名称"), input("modelName", p.model))}</div>
+ ${field(tr("API 地址"), input("base", p.base_url))}${field(tr("模型名称"), input("modelName", p.model))}
+ ${field(tr("请求格式"), select("apiFormat", { chat: "Chat Completions", responses: "Responses API" }, format))}
+ ${field("API Key", input("secret", "", p.key_locked ? tr("无法读取，请重新输入") : p.api_key || p.has_key ? tr("已保存，留空保留原密钥") : tr("本地接口可留空"), "password"))}</div>
  <small class="endpoint"></small>
- ${field("API Key", input("secret", "", p.api_key || p.has_key ? tr("已保存，留空保留原密钥") : tr("本地接口可留空"), "password"))}
- <label><input id="visionResponses" type="checkbox" ${p.vision_responses ? "checked" : ""}> ${tr("识图使用 Responses API（非流式）")}</label>
- <div class="row wrap"><label><input id="stream" type="checkbox" ${p.stream ? "checked" : ""}> ${tr("流式显示")}</label><label><input id="clearKey" type="checkbox"> ${tr("清除已存密钥")}</label><small>${tr("密钥保存在本机配置中")}</small></div>`;
+ <div class="profileOptions">
+  <label class="toggle"><input id="stream" type="checkbox" ${p.stream ? "checked" : ""}> ${tr("流式显示")}</label>
+  <label class="toggle"><input id="noRetry" type="checkbox" ${p.no_retry ? "checked" : ""}> ${tr("禁用自动重试")}</label>
+  <label class="toggle"><input id="clearKey" type="checkbox"> ${tr("清除已存密钥")}</label>
+  <label class="toggle"><input id="streamUsage" type="checkbox" ${p.stream_usage ? "checked" : ""}> ${tr("请求流式 Token 统计")}</label>
+  <label class="toggle"><input id="visionResponses" type="checkbox" ${p.vision_responses ? "checked" : ""}> ${tr("识图使用 Responses API（非流式）")}</label>
+ </div>
+ <small class="policySummary">${tr(cfg.protect_keys ? "Windows 密钥保护已开启" : "当前密钥以明文保存在本机配置中。")}</small>`;
     $("#bind").innerHTML = Object.entries(keys)
       .map(([k, label]) =>
         field(
@@ -107,14 +221,34 @@ export function settings(cfg, save) {
       .join("");
     for (const k in keys)
       $("#" + k).onchange = (e) => (bindings[k] = e.target.value);
-    $("#base").oninput = () => {
-      let url = $("#base").value.trim().replace(/\/+$/, "");
-      $(".endpoint").textContent =
-        tr("请求地址  ") +
-        url +
-        (url.endsWith("/chat/completions") ? "" : "/chat/completions");
+    const endpoint = () => {
+      const raw = $("#base").value.trim().replace(/\/+$/, "");
+      const url = raw.replace(/\/(chat\/completions|responses)$/, "");
+      const responses = $("#apiFormat").value === "responses";
+      const visionOnly = !responses && $("#visionResponses").checked;
+      $("#visionResponses").parentElement.hidden = responses;
+      $("#streamUsage").parentElement.hidden =
+        responses || !$("#stream").checked;
+      $(".endpoint").textContent = raw
+        ? tr("请求地址  ") +
+          url +
+          (responses ? "/responses" : "/chat/completions") +
+          (visionOnly ? "\n" + tr("识图") + "  " + url + "/responses" : "")
+        : "";
     };
-    $("#base").oninput();
+    $("#stream").onchange =
+      $("#visionResponses").onchange =
+      $("#apiFormat").onchange =
+        endpoint;
+    $("#base").oninput = () => {
+      clearTypedKey($("#secret"));
+      const raw = $("#base").value.trim().replace(/\/+$/, "");
+      if (raw.endsWith("/responses")) $("#apiFormat").value = "responses";
+      if (raw.endsWith("/chat/completions")) $("#apiFormat").value = "chat";
+      endpoint();
+    };
+    $("#clearKey").onchange = (e) => ($("#secret").disabled = e.target.checked);
+    endpoint();
     $("#provider").onchange = (e) => {
       const preset = cfg.presets[e.target.value];
       $("#base").value = preset.base_url;
@@ -145,7 +279,23 @@ export function settings(cfg, save) {
     profiles[name] = { ...cfg.presets.OpenAI, api_key: "", provider: "OpenAI" };
     show();
   };
+  $("#useProfile").onclick = () => {
+    try {
+      commit();
+    } catch (error) {
+      $("#dialog-error").textContent = error.message;
+      return;
+    }
+    active = name;
+    explicit = true;
+    show();
+  };
   $("#remove").onclick = () => {
+    if (active === name) {
+      active = "";
+      explicit = false;
+    }
+    if (preferred === name) preferred = "";
     delete profiles[name];
     for (const k in bindings) if (bindings[k] === name) bindings[k] = "";
     name = Object.keys(profiles)[0];
@@ -153,89 +303,4 @@ export function settings(cfg, save) {
   };
 
   show();
-}
-export async function consoleView(main, cfg, sessions) {
-  main.innerHTML = `<div class="dash"><div class="row"><h2>${tr("用量概览")}</h2><span class="grow"></span>${select("range", { all: tr("全部时间"), 7: tr("近 7 天"), 30: tr("近 30 天"), 1: tr("今天") }, "all")}</div>
- <div id="metrics"></div></div>`;
-  const panel = $("#metrics");
-  let records = await api("statistics");
-  if (!panel.isConnected) return;
-  function update() {
-    const range = $("#range").value;
-    const since = new Date();
-    since.setHours(0, 0, 0, 0);
-    if (range !== "all") since.setDate(since.getDate() - Number(range) + 1);
-    const rows = records.filter(
-      (r) => range === "all" || new Date(r.time) >= since,
-    );
-    const groups = new Map();
-    const group = (p, m) => {
-      const k = JSON.stringify([p, m]);
-      if (!groups.has(k)) groups.set(k, []);
-      return groups.get(k);
-    };
-    for (const [p, v] of Object.entries(cfg.api_profiles)) group(p, v.model);
-    for (const r of rows) group(r.profile, r.model).push(r);
-    function sum(items, key) {
-      return (
-        (items.some((r) => r.usage?.estimated) ? "≈" : "") +
-        num(items.reduce((a, r) => a + (r.usage?.[key] || 0), 0))
-      );
-    }
-    const rate = (items) =>
-      items.length
-        ? Math.round(
-            (items.filter((r) => r.status === "成功").length * 100) /
-              items.length,
-          ) + "%"
-        : "—";
-    const avg = (items) =>
-      items.length
-        ? (items.reduce((a, r) => a + r.seconds, 0) / items.length).toFixed(1) +
-          " s"
-        : "—";
-    const live = sessions.flatMap((w) => w.items.filter((t) => t.pending));
-    panel.innerHTML = `<div class="stats">${[
-      ["layers", tr("请求总数"), num(rows.length)],
-      ["zap", tr("总 Token"), sum(rows, "total")],
-      ["activity", tr("成功率"), rate(rows)],
-      ["clock-3", tr("平均耗时"), avg(rows)],
-    ]
-      .map(
-        ([icon, k, v]) =>
-          `<div class="card"><div class="row">${i(icon)}${k}</div><strong>${v}</strong></div>`,
-      )
-      .join("")}</div>
- <div class="row live"><span class="dot"></span>${live.length ? live.map((t) => esc(t.profile) + " · " + tr(t.pending) + " · " + Math.round((Date.now() - t.start) / 1000) + tr(" 秒")).join(" / ") : tr("当前空闲")}</div>
- <h3>${tr("各模型用量")}</h3>
- <div class="card"><table><thead><tr>${[tr("模型 / 接口"), tr("请求"), tr("成功率"), tr("输入"), tr("输出"), tr("总 Token"), tr("平均耗时")].map((k) => "<th>" + k + "</th>").join("")}</tr></thead>
- <tbody>${[...groups]
-   .map(([k, list]) => {
-     const [p, m] = JSON.parse(k);
-     return `<tr><td>${esc(m)}<br><small>${esc(p)}</small></td><td>${list.length}</td><td>${rate(list)}</td><td>${sum(list, "prompt")}</td><td>${sum(list, "completion")}</td><td>${sum(list, "total")}</td><td>${avg(list)}</td></tr>`;
-   })
-   .join("")}</tbody></table></div>
- <p><small>${tr("≈ 代表本地估算。未返回的用量无法计入，计费请以服务商为准。")}</small></p>
- <h3>${tr("近期请求")}</h3><div class="card"><table><thead><tr><th>${tr("时间")}</th><th>${tr("模型")}</th><th>${tr("用途")}</th><th>${tr("结果")}</th><th>${tr("耗时")}</th><th>Token</th></tr></thead><tbody>${rows
-   .slice(-100)
-   .reverse()
-   .map(
-     (r) =>
-       `<tr><td>${esc(r.time.replace("T", " "))}</td><td>${esc(r.model)}</td><td>${esc(tr(r.kind))}</td><td class="${r.status === "成功" ? "green" : "red"}">${esc(tr(r.status))}</td><td>${r.seconds}s</td><td>${r.usage?.total ? sum([r], "total") : "—"}</td></tr>`,
-   )
-   .join(
-     "",
-   )}</tbody></table>${rows.length ? "" : `<p class="empty">${tr("暂无请求记录")}</p>`}</div>`;
-    icons();
-    return live.length;
-  }
-  $("#range").onchange = update;
-  let live = update();
-  const timer = setInterval(async () => {
-    if (!panel.isConnected) return clearInterval(timer);
-    if (live || sessions.some((w) => w.running)) {
-      records = await api("statistics");
-      if (panel.isConnected) live = update();
-    }
-  }, 1200);
 }
