@@ -130,9 +130,41 @@ await workspaceTests(async ({ rpc, page, errors, click, shot }) => {
     await click("reviewSources");
     assert.match(await page.textContent(".sourceDetail pre"), /只发送这段/);
     await page.keyboard.press("Escape");
+    await click("settings");
+    await page.fill("#secret", "mock-rotated-test-token");
+    await accept();
+    await page.waitForSelector("dialog[open]", { state: "hidden" });
+    await page.fill("#follow", "更换接收账户后再确认。");
+    await click("send");
+    await page.waitForSelector("dialog[open] .sourceDestination");
+    assert.equal(sent.length, 4);
+    assert.doesNotMatch(await page.innerText("dialog"), /mock-rotated/);
+    await page.keyboard.press("Escape");
+    await click("settings");
+    await page.check("#clearKey");
+    await accept();
+    await page.waitForSelector("dialog[open]", { state: "hidden" });
     await page.click(".noteSource");
     await page.waitForSelector(".readingBody article h1");
     assert.match(await page.textContent(".readingBody article h1"), /PWM/);
+    // Simulate removing two originals through the UI. The session must keep
+    // independent, correctly indexed snapshots without sending another request.
+    for (const key of ["控制/PWM.md", "控制/占空比.md"]) {
+      await page.click('[data-act="doc"][data-val="' + key + '"]');
+      await page.waitForSelector('.readerBar strong[title="' + key + '"]');
+      await click("docMenu");
+      await click("single");
+      await page.click("dialog footer .danger");
+      await page.waitForSelector("dialog[open]", { state: "hidden" });
+    }
+    await click("home");
+    await page.locator(".noteSource").nth(1).click();
+    assert.match(
+      await page.textContent("dialog details[open] pre"),
+      /高电平为 0.3 ms/,
+    );
+    await page.keyboard.press("Escape");
+    assert.equal(sent.length, 4);
     await page.reload();
     await page.click('[data-act="mode"][data-val="description"]');
     await click("pickSources");

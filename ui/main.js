@@ -11,7 +11,12 @@ import { forkChat, renameChat, findChat, revealChat } from "./history";
 import { createPinStore } from "./pins";
 import { tr, setLanguage, english } from "./lang";
 import "./style.css";
-import { pickSources, reviewSources, authorizeSources } from "./sources";
+import {
+  pickSources,
+  reviewSources,
+  authorizeSources,
+  forgetRecipient,
+} from "./sources";
 import {
   api,
   $,
@@ -506,8 +511,18 @@ async function act(a, v) {
           manual_model: !!(changed || cfg.manual_model),
         });
         for (const session of sessions) {
-          if (session.profile)
-            session.profile = names.get(session.profile) || session.profile;
+          if (session.profile) {
+            const original = session.profile;
+            session.profile = names.get(original) || original;
+            const edited = delta.api_profiles[session.profile];
+            // A replaced key may select a different account at the same URL.
+            if (
+              !edited ||
+              Object.hasOwn(edited, "api_key") ||
+              edited.original !== original
+            )
+              forgetRecipient(session);
+          }
           if (session === w && changed) {
             session.profile = delta.selected_api_profile;
             session.manual = true;
@@ -537,6 +552,7 @@ async function act(a, v) {
     cfg = next;
     for (const s of sessions) {
       for (const source of s.sources) source.key = "";
+      forgetRecipient(s);
       for (const t of s.items) {
         t.file = "";
         t.summaryFile = "";

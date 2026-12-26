@@ -5,6 +5,9 @@ import "./sources.css";
 const limit = 12000,
   maxNotes = 5;
 const approvals = new WeakMap();
+export function forgetRecipient(chat) {
+  approvals.delete(chat.sources);
+}
 const count = (entries) => entries.reduce((n, x) => n + [...x.text].length, 0);
 const label = (item) => item.key?.split("/").at(-1) || tr("原文不可用");
 const size = (n) => n.toLocaleString("en-US") + tr(" 字");
@@ -18,7 +21,7 @@ export function sourceStrip(items) {
   if (!items?.length) return "";
   return `<div class="sources row wrap">
   ${b("reviewSources", "book-open", tr("参考笔记") + " · " + size(count(items)), "sourceCount", tr("查看本次引用的原文"))}
-  ${items.map((item, j) => b(item.key ? "readSaved" : "reviewSources", "", `[${j + 1}] ${label(item)}`, "noteSource truncate", item.key || tr("查看本次引用的原文"), item.key)).join("")}
+  ${items.map((item, j) => b(item.key ? "readSaved" : "reviewSources", "", `[${j + 1}] ${label(item)}`, "noteSource truncate", item.key || tr("查看本次引用的原文"), item.key || j)).join("")}
   </div>`;
 }
 
@@ -116,7 +119,12 @@ export function authorizeSources(w, name, profile, summary, proceed) {
     toast(tr(invalid));
     return false;
   }
-  const target = JSON.stringify([name, profile.model, profile.base_url]);
+  const target = JSON.stringify([
+    name,
+    profile.model,
+    profile.base_url,
+    profile.api_format || "chat",
+  ]);
   const approved = approvals.get(w.sources);
   if (approved === target) return true;
   const items = w.sources;
@@ -127,8 +135,8 @@ export function authorizeSources(w, name, profile, summary, proceed) {
     ${summary ? "" : `<strong>${tr("参考笔记")} · ${size(count(items))}</strong>${details(items)}`}`,
     () => {
       if (w.sources !== items || w.running) return;
-      if (!summary) approvals.set(items, target);
       proceed();
+      if (!summary) approvals.set(items, target);
     },
     tr("确认发送"),
   );
