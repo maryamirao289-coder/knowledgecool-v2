@@ -10,7 +10,17 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from . import archive, chat, examples, gateway, key_storage, media, metrics, sources
+from . import (
+    archive,
+    chat,
+    examples,
+    gateway,
+    key_storage,
+    media,
+    metrics,
+    model_catalog,
+    sources,
+)
 from .pages import read_page
 from .search import Queries, Superseded
 from .storage import (
@@ -449,6 +459,23 @@ class Desktop:
             self._early.remove(uid)
             control.cancel()
         return control
+
+    def models(self, uid, original, base, key=None):
+        """Never expose a saved secret or forward it to a changed endpoint."""
+        with self._lock:
+            if key is None:
+                profile = self._cfg["api_profiles"].get(original, {})
+                if key_storage.PROTECTED in profile:
+                    raise ValueError(key_storage.UNAVAILABLE)
+                if profile.get("base_url", "").rstrip("/") != base.rstrip("/"):
+                    raise ValueError("地址已改变，请重新填写该接口的密钥")
+                key = profile.get("api_key", "")
+            control = self._begin(uid)
+        try:
+            return model_catalog.fetch(base, key, control)
+        finally:
+            with self._lock:
+                self._active.pop(uid, None)
 
     def illustrate(self, source, style, custom, uid=None):
         uid = uid or str(uuid4())

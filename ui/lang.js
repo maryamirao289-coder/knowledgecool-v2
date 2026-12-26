@@ -1,4 +1,30 @@
 const en = {
+  模型列表: "Models",
+  撤销删除: "Undo deletion",
+  保存后删除: "Will remove on save",
+  "已有同名配置，请先重命名。":
+    "This name is taken. Rename the other profile first.",
+  "接口未返回可识别的模型列表，请核对基础路径或手动填写模型名":
+    "No model list recognized. Check the base URL or enter a model name manually.",
+  "模型列表过大，请手动填写模型名": "Too many models. Enter the name manually.",
+  "接口不支持读取模型列表，仍可手动填写模型名":
+    "No model list at this path. Enter the model name manually.",
+  "读取模型列表超时或连接中断，请核对地址和网络":
+    "Model list request timed out or disconnected. Check the URL and network.",
+  使用此配置已保存的密钥: "Using the saved key for this profile",
+  使用刚填写的密钥: "Using the key you just entered",
+  "本地接口，不使用密钥": "Local endpoint without a key",
+  返回配置: "Back to settings",
+  读取模型列表: "List models",
+  "只请求一次模型目录，不发送问题、图片或文档。可用权限与计费以服务商为准。":
+    "One request for model names only. No questions, images or notes are sent. Your provider controls access and pricing.",
+  确认读取: "Fetch models",
+  输入关键词筛选模型: "Filter models by name",
+  "选择后仅填入模型名称，保存全部设置后生效。列表不代表模型支持识图。":
+    "Select a name and save settings to apply it. Listing does not indicate vision support.",
+  没有匹配的模型: "No matching models",
+  "正在读取模型列表…": "Fetching available models…",
+  取消读取: "Cancel request",
   请选择有效的同名引用目标: "Choose a valid target for this reference",
   "引用或目标已变化，请刷新后重试":
     "The reference or its target changed. Refresh and try again.",

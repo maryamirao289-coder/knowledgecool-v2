@@ -290,6 +290,10 @@ await withBrowser(async (context, url) => {
   await shot("small");
   await click("settings");
   await shot("settings");
+  const list = page.locator('dialog [data-act="catalog"]');
+  await list.locator("svg").waitFor();
+  assert.ok((await list.boundingBox()).width > 60);
+  assert.match(await list.textContent(), /模型列表/);
   await page.fill("#base", "https://example.org");
   assert.match(await page.innerText("#addressWarning"), /域名/);
   await page.fill("#base", "https://example.org/?key=never-show");
@@ -328,6 +332,8 @@ await withBrowser(async (context, url) => {
   await page.click("dialog .primary");
   await page.waitForSelector("#dialog-error:not(:empty)");
   await page.click("#back");
+  await page.waitForSelector("#settingsDiscard");
+  await click("discardSettings");
   await page.check("#batch");
   await page.fill("#draft", "PID\nLED");
   await click("send");
@@ -563,6 +569,11 @@ await withBrowser(async (context, url) => {
   await page.waitForSelector("dialog", { state: "hidden" });
   assert.equal(await page.inputValue("#model"), "另一个接口");
   await click("settings");
+  await page.click("#remove");
+  await page.waitForSelector("#removedProfile");
+  await click("recoverProfile");
+  assert.equal(await page.inputValue("#profile"), "另一个接口");
+  assert.equal(await page.isVisible("#removedProfile"), false);
   await page.click("#remove");
   await page.click("dialog footer .primary");
   await page.waitForSelector("dialog", { state: "hidden" });

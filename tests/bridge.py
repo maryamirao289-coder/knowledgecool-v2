@@ -130,6 +130,14 @@ def main():
                     }
                     desktop._cfg["selected_api_profile"] = "模拟接口"
                     result = None
+                elif name == "models" and address:
+                    if args[2] != address or args[3] not in (
+                        "",
+                        None,
+                        "synthetic-test",
+                    ):
+                        raise ValueError("Only the test server is allowed")
+                    result = desktop.models(*args)
                 elif name == "ask" and address:
                     profile = desktop._cfg["api_profiles"][args[1]]
                     if profile["base_url"] != address or profile["api_key"]:

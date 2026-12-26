@@ -1,0 +1,86 @@
+.modelInput {
+  gap: 6px;
+}
+.modelInput input {
+  flex: 1;
+  min-width: 0;
+}
+.modelInput button {
+  align-self: stretch;
+  flex: none;
+  font-size: 13px;
+  padding: 6px 9px;
+}
+dialog.browsingModels .fields > :not(#modelCatalog),
+dialog.browsingModels form > :is(footer, #dialog-error) {
+  display: none;
+}
+#modelCatalog,
+.modelChoices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+}
+.catalogURL {
+  background: var(--fade);
+  padding: 12px 16px;
+  border-radius: 10px;
+  display: grid;
+  gap: 6px;
+}
+.catalogURL code {
+  overflow-wrap: anywhere;
+}
+#modelCatalog small {
+  line-height: 1.7;
+}
+.modelWarning {
+  color: var(--graph-term);
+}
+.modelChoices .search {
+  width: auto;
+}
+#modelMatches {
+  max-height: clamp(135px, 32vh, 375px);
+  min-height: 90px;
+  overscroll-behavior: contain;
+}
+#modelMatches [data-idx] {
+  border-radius: 7px;
+  display: block;
+  padding: 10px 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  width: 100%;
+  font-family: Consolas, "Microsoft YaHei UI", monospace;
+}
+#modelMatches [aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--active);
+}
+.modelPages {
+  padding-top: 8px;
+  text-align: center;
+}
+#settingsDiscard {
+  scroll-margin: 90px;
+}
+#settingsDiscard button {
+  padding: 6px 10px;
+}
+#removedProfile {
+  gap: 6px;
+  padding: 5px 8px;
+  margin-top: 7px;
+  border-radius: 8px;
+  background: var(--fade);
+}
+#removedProfile button {
+  color: var(--active);
+  font-size: 12px;
+  padding: 3px 7px;
+}
+.modelInput {
+  min-width: 0;
+}
