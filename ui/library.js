@@ -12,6 +12,7 @@ import {
   toast,
   icons,
 } from "./view";
+import { moveRecent, resetRecent, visit } from "./lookup";
 import { catalogList } from "./catalog";
 import { display } from "./reader";
 import { editor } from "./editor";
@@ -20,10 +21,12 @@ import "./reader.css";
 
 const initial = () => ({
   query: "",
+  scope: "all",
+  stars: false,
   key: "",
   folder: "",
   tag: "",
-  sort: "new",
+  sort: "match",
   raw: false,
   fullPreview: "",
   checked: new Set(),
@@ -38,10 +41,12 @@ const initial = () => ({
 let state = initial(),
   version = 0;
 export function resetLibrary() {
+  resetRecent();
   state = initial();
 }
 export function prepareSearch(query) {
   if (query !== undefined) state = { ...initial(), query };
+  state.scope = "all";
   state.focus = false;
 }
 export function selectDocument(key, section = "", fromGraph = false) {
@@ -58,13 +63,19 @@ export function library(
     id = ++version;
   if (innerWidth <= 1120 && !s.focus) s.panel = "";
   main.innerHTML = `<section class="catalog">
- <div class="row"><label class="search grow">${i("search")}${input("search", s.query, tr("标题、正文、标签  Ctrl K"), "search")}</label>${b("refresh", "refresh-cw", "", "icon", tr("刷新"))}</div>
- <div class="row filters"></div><div id="bulk" class="row"></div><div class="scroll grow" id="documents"></div>
+ <div class="row"><label class="search grow">${i("search")}${input("search", s.query, tr("搜索文档") + "   Ctrl K", "search")}</label>${b("refresh", "refresh-cw", "", "icon", tr("刷新"))}</div>
+ <div class="row filters"></div><div class="row searchOptions">${select("scopeFilter", { all: tr("全部内容"), name: tr("名称与路径"), tag: tr("仅标签"), body: tr("仅正文") }, s.scope)}${b("onlyFavorites", "star", tr("收藏"), s.stars ? "on" : "", tr("只看收藏"))}</div><div id="bulk" class="row"></div><div class="scroll grow" id="documents"></div>
  <footer class="row">${b("newNote", "file-plus-2", tr("新建笔记"), "soft")}${b("mkdir", "folder-plus", tr("新文件夹"))}<span class="grow"></span>${b("folder", "folder-open", "", "icon", tr("选择文档目录"))}</footer></section>
  <section class="reader"></section>`;
   const catalog = $(".catalog"),
     reader = $(".reader");
   const current = () => id === version && catalog.isConnected;
+  $("#search").maxLength = 1024;
+  $("#search").setAttribute("aria-label", tr("标题、正文、标签  Ctrl K"));
+  $("#search").title = tr("标题、正文、标签  Ctrl K");
+  $("#scopeFilter").setAttribute("aria-label", tr("搜索范围"));
+  const starBtn = $("[data-act=onlyFavorites]");
+  starBtn.setAttribute("aria-pressed", String(s.stars));
   const catalogRows = catalogList($("#documents"), s);
   let handleReader,
     data,
@@ -74,12 +85,19 @@ export function library(
   function list() {
     shown = data.files.filter(
       (f) =>
+        (!s.stars || f.favorite) &&
         (!s.folder || f.key.startsWith(s.folder + "/")) &&
         (!s.tag || f.tags.includes(s.tag)),
     );
     if (s.sort === "name")
       shown.sort((a, b) => a.key.localeCompare(b.key, "zh-CN"));
+    if (s.sort === "match" && s.query)
+      shown.sort((a, b) => (a.rank || 0) - (b.rank || 0));
     const keys = new Set(shown.map((f) => f.key));
+    if (s.reselect) {
+      s.key = "";
+      s.reselect = false;
+    }
     if (!keys.has(s.key)) {
       if (s.explicit && s.key) toast(tr("文档不存在") + " · " + s.key);
       s.key = shown[0]?.key || "";
@@ -93,16 +111,18 @@ export function library(
   }
   function bulk() {
     $("#bulk").innerHTML =
-      `<small>${s.checked.size ? tr("已选 ") + s.checked.size : shown.length + tr(" 篇文档")}</small><div class="grow"></div>${b("all", "", s.checked.size ? tr("取消选择") : tr("全选"))}${s.checked.size ? selectionTools() : select("sort", { new: tr("最近更新"), name: tr("按名称") }, s.sort)}`;
+      `<small>${s.checked.size ? tr("已选 ") + s.checked.size : shown.length + tr(" 篇文档")}</small><div class="grow"></div>${b("all", "", s.checked.size ? tr("取消选择") : tr("全选"))}${s.checked.size ? selectionTools() : select("sort", { ...(s.query ? { match: tr("相关度") } : {}), new: tr("最近更新"), name: tr("按名称") }, !s.query && s.sort === "match" ? "new" : s.sort)}`;
     icons();
   }
   async function refresh(force = false) {
     const seq = ++request;
     let d;
+    catalog.classList.add("searching");
     try {
-      d = await api("documents", s.query, force);
+      d = await api("documents", s.query, force, s.scope);
     } catch (err) {
       if (!current() || seq !== request) return;
+      catalog.classList.remove("searching");
       data = null;
       catalogRows.show([], "");
       $("#bulk").replaceChildren();
@@ -111,6 +131,7 @@ export function library(
       return;
     }
     if (!current() || seq !== request) return;
+    catalog.classList.remove("searching");
     data = d;
     if (d.warning) toast(tr(d.warning));
     const tags = new Set(data.files.flatMap((f) => f.tags));
@@ -133,6 +154,7 @@ export function library(
   function remap(changed) {
     if (!changed.size) return;
     changePaths(changed);
+    moveRecent(changed);
     const next = (key) => (changed.has(key) ? changed.get(key) : key);
     s.key = next(s.key);
     s.back = s.back.map(next).filter(Boolean);
@@ -157,8 +179,12 @@ export function library(
     s.reference = reference;
     s.raw = false;
     s.explicit = true;
+    s.reselect = false;
     s.checked.clear();
     s.query = s.folder = s.tag = "";
+    s.stars = false;
+    starBtn.classList.remove("on");
+    starBtn.setAttribute("aria-pressed", "false");
     $("#search").value = "";
     clearTimeout(timeout);
     return refresh();
@@ -199,7 +225,9 @@ export function library(
     }
     if (!current() || seq !== token) return;
     main.classList.toggle("focus", s.focus);
+    visit(key);
     handleReader = display(reader, s, source, {
+      favorite: !!data?.files.find((f) => f.key === key)?.favorite,
       navigate,
       openGraph,
       go,
@@ -210,8 +238,11 @@ export function library(
   let timeout;
   $("#search").oninput = (e) => {
     s.query = e.target.value;
+    if (s.sort === "match") s.reselect = true;
     ++request;
+    catalog.classList.add("searching");
     s.checked.clear();
+    if (shown) bulk();
     clearTimeout(timeout);
     timeout = setTimeout(() => {
       if (current()) refresh();
@@ -232,6 +263,12 @@ export function library(
     }
   };
   catalog.onchange = (e) => {
+    if (e.target.id === "scopeFilter") {
+      clearTimeout(timeout);
+      s.scope = e.target.value;
+      s.checked.clear();
+      return refresh();
+    }
     if (!data || e.target.id === "search") return;
     const k = e.target.dataset.key;
     if (k) {
@@ -256,6 +293,33 @@ export function library(
       return refresh(true);
     }
     if (!data) return;
+    if (a === "onlyFavorites") {
+      s.stars = !s.stars;
+      starBtn.classList.toggle("on", s.stars);
+      starBtn.setAttribute("aria-pressed", String(s.stars));
+      list();
+      return preview();
+    }
+    if (a === "favorite") {
+      const target = data.files.find((f) => f.key === s.key);
+      if (!target || el.disabled) return;
+      el.disabled = true;
+      const favorite = !target.favorite;
+      return api("change", "favorite", [target.key], favorite)
+        .then(() => {
+          if (!current()) return;
+          target.favorite = favorite;
+          const oldKey = s.key;
+          list();
+          if (s.key !== oldKey || !el.isConnected) return preview();
+          el.classList.toggle("on", favorite);
+          el.setAttribute("aria-pressed", String(favorite));
+          el.title = tr(favorite ? "取消收藏" : "收藏此篇");
+          el.setAttribute("aria-label", el.title);
+        })
+        .catch((err) => toast(err.message))
+        .finally(() => (el.disabled = false));
+    }
     if (handleReader?.(a, v, el)) return;
     if (a === "editNote" || a === "newNote") {
       const key = a === "editNote" ? s.key : "";

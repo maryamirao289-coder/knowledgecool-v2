@@ -172,9 +172,9 @@ class Desktop:
         with self._files:
             return self._library.suggest(query)
 
-    def documents(self, query, refresh=False):
+    def documents(self, query, refresh=False, scope="all"):
         with self._files:
-            return self._library.scan(query, refresh=refresh)
+            return self._library.scan(query, refresh=refresh, scope=scope)
 
     def graph(self, refresh=False):
         with self._files:

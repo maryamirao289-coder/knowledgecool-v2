@@ -1,4 +1,26 @@
 const en = {
+  快速打开: "Quick open",
+  "输入文件名、路径或 #标签": "File name, path or #tag",
+  只看收藏: "Favorites only",
+  匹配的笔记: "Matching notes",
+  "↑ ↓ 选择 · Enter 打开 · 最近阅读仅在本次运行保留":
+    "↑ ↓ Select · Enter Open · Recent notes stay in memory only",
+  最近阅读: "Recent",
+  没有匹配的收藏: "No matching favorites",
+  "正在读取目录…": "Loading notes…",
+  全部内容: "All fields",
+  名称与路径: "Name / path",
+  仅标签: "Tags",
+  仅正文: "Body",
+  收藏: "Favorites",
+  搜索范围: "Search scope",
+  相关度: "Relevance",
+  取消收藏: "Remove from favorites",
+  收藏此篇: "Add to favorites",
+  已收藏: "Favorite",
+  搜索内容过长或范围无效: "Query too long or invalid search scope",
+  "从「描述问题」附上笔记，或在阅读页选中文字后点击提问。发送前可裁剪摘录并核对模型，追问沿用相同摘录。":
+    "Attach notes in Question mode, or select text in the reader and click Ask. Review excerpts and the recipient first. Follow-ups reuse the same excerpts.",
   " 字": " characters",
   原文不可用: "Source unavailable",
   "请选择 1 至 5 篇非空笔记，合计不超过 12,000 字。":

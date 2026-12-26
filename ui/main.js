@@ -55,6 +55,7 @@ import {
 } from "./library";
 import { suggestions } from "./suggestions";
 import { graphView, resetGraph, focusGraph, remapGraph } from "./graph";
+import { findNote } from "./finder";
 import { settings } from "./settings";
 import { consoleView } from "./dashboard";
 import { help } from "./help";
@@ -154,7 +155,7 @@ function sidebar() {
 function top() {
   $("#bar").innerHTML =
     `<strong>${{ home: tr("工作台"), library: tr("我的文档"), graph: tr("知识图谱"), console: tr("控制台") }[page]}</strong>
- <div class="grow"></div><label class="model">${i("cpu")}${select("model", identity(Object.keys(cfg.api_profiles)), model())}</label>
+ <div class="grow"></div>${b("finder", "search", tr("快速打开") + "   Ctrl P", "openFinder")}<label class="model">${i("cpu")}${select("model", identity(Object.keys(cfg.api_profiles)), model())}</label>
  ${select("language", { zh: "简体中文", en: "English" }, cfg.language || "zh")}${b("theme", "palette", tr("外观"))}`;
   $("#language").onchange = async (e) => {
     await choose({ language: e.target.value });
@@ -424,6 +425,7 @@ function close(s) {
 }
 async function act(a, v) {
   if (["home", "library", "graph", "console"].includes(a)) return go(a);
+  if (a === "finder") return findNote(openDocument, searchNotes);
   if (a === "help") return help();
   if (a === "settings")
     return settings(
@@ -751,6 +753,11 @@ document.onkeydown = (e) => {
   if (e.key === "n") {
     e.preventDefault();
     act("new");
+  }
+  if (e.key.toLowerCase() === "p") {
+    e.preventDefault();
+    act("finder");
+    return;
   }
   if (e.key === "k") {
     e.preventDefault();

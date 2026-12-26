@@ -1,0 +1,57 @@
+.openFinder {
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  padding: 8px 11px;
+}
+#finderList {
+  height: clamp(200px, 49vh, 395px);
+  margin: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 5px 0;
+}
+#finderList button {
+  width: 100%;
+  gap: 14px;
+  text-align: left;
+  padding: 10px 12px;
+}
+#finderList button strong,
+#finderList button small {
+  display: block;
+}
+#finderList [aria-selected="true"] {
+  background: var(--soft);
+  color: var(--active);
+}
+#finderList button strong {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+#finder .search input {
+  width: 100%;
+  min-width: 0;
+}
+#finder .empty {
+  height: 100%;
+}
+#finder [data-act="onlyStars"].on svg,
+#finderList svg.lucide-star {
+  color: var(--active);
+  fill: var(--active);
+}
+dialog:has(#finder) form {
+  margin-bottom: 0;
+}
+dialog:has(#finder) .fields {
+  margin-bottom: 0;
+}
+@media (max-width: 1220px) {
+  #bar .openFinder {
+    font-size: 0;
+    gap: 0;
+    padding: 8px;
+  }
+}

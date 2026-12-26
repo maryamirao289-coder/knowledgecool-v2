@@ -18,10 +18,11 @@ export function display(
   reader,
   s,
   source,
-  { navigate, openGraph, go, travel, startFromNotes },
+  { navigate, openGraph, go, travel, startFromNotes, favorite },
 ) {
   const { key } = s,
     md = /\.md$/i.test(key);
+  const bodyQuery = s.scope === "tag" || s.scope === "name" ? "" : s.query;
   const large = md && largeDocument(source);
   if (large && s.fullPreview !== key) s.raw = true;
   const parent = key.split("/").slice(0, -1).join("/");
@@ -30,6 +31,7 @@ export function display(
     ${s.back.length ? button("prevDoc", "chevron-left", "上一篇文档") : ""}
     ${s.forward.length ? button("nextDoc", "chevron-right", "下一篇文档") : ""}
     <strong class="grow truncate" title="${esc(key)}">${esc(key.split("/").at(-1))}</strong>
+    ${button("favorite", "star", favorite ? "取消收藏" : "收藏此篇", favorite ? "on" : "")}
     ${md ? b("raw", s.raw ? "eye" : "code-2", s.raw ? tr("预览") : tr("原文"), "readerRaw") : ""}
     ${button("askNote", "message-circle", "引用选区或当前笔记提问")}
     ${button("findInNote", "search", "文内查找  Ctrl F")}
@@ -72,6 +74,7 @@ export function display(
     toc = $(".outline"),
     links = $(".linkPanel"),
     menu = $(".docMenu");
+  $('[data-act="favorite"]').setAttribute("aria-pressed", String(favorite));
   const active = () => article.isConnected && s.key === key;
   $('[data-act="askNote"]').onmousedown = (e) => e.preventDefault();
   let headings = [],
@@ -102,11 +105,11 @@ export function display(
       return navigate(dest, section);
     });
   }
-  if (md && !s.raw) headings = render(article, source, s.query, follow);
+  if (md && !s.raw) headings = render(article, source, bodyQuery, follow);
   else {
     article.className = "plain";
     article.textContent = source;
-    highlight(article, s.query);
+    highlight(article, bodyQuery);
   }
   const titleLevel = headings.reduce(
     (min, h) => Math.min(min, +h.tagName[1]),
@@ -138,7 +141,7 @@ export function display(
     findTimer = null;
     if (!active()) return;
     clearHighlight(article);
-    highlight(article, findLabel.hidden ? s.query : find.value);
+    highlight(article, findLabel.hidden ? bodyQuery : find.value);
     marks = [...article.querySelectorAll("mark[data-hit]")];
     match = 0;
     refreshInfo();
@@ -148,7 +151,7 @@ export function display(
   function openFind() {
     if (findLabel.hidden) {
       findLabel.hidden = false;
-      find.value = s.query;
+      find.value = bodyQuery;
       refreshInfo();
     }
     find.focus();
@@ -235,7 +238,7 @@ export function display(
   let frame;
   scroll.onscroll = () => {
     if (!active()) return;
-    if (!s.query) s.positions.set(key, scroll.scrollTop);
+    if (!bodyQuery) s.positions.set(key, scroll.scrollTop);
     if (!frame)
       frame = requestAnimationFrame(() => {
         frame = 0;

@@ -432,3 +432,47 @@ dialog:has(.editorBody) .error {
     padding: 4px 9px;
   }
 }
+.searchOptions {
+  margin: 0 0 4px;
+  gap: 8px;
+}
+.searchOptions select {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.searchOptions button {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.favoriteMark {
+  font-size: 14px;
+  color: var(--active);
+  padding-right: 6px;
+}
+[data-act="onlyFavorites"].on svg,
+[data-act="favorite"].on svg {
+  fill: currentColor;
+}
+#bulk {
+  flex-wrap: wrap;
+}
+#bulk select {
+  font-size: 12px;
+}
+.catalog.searching [data-act="refresh"] svg {
+  animation: spin 0.9s linear infinite;
+}
+.catalog .filters select {
+  min-width: 0;
+  padding: 7px;
+}
+@container (max-width:460px) {
+  .readerBar {
+    flex-wrap: wrap;
+  }
+  .readerBar strong.grow {
+    flex: 1 0 58%;
+  }
+}

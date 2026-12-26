@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .graph import MAX_INDEX_BYTES, build_graph, label, normalize, parse
+from .search import SCOPES, match_file, match_text, rank
 from .sources import bibliography
 
 APP_NAME = "知识库"
@@ -230,19 +231,6 @@ def _fingerprint(st):
     return st.st_mtime_ns, st.st_size, st.st_ino
 
 
-def _snippet(text, folded, terms):
-    indices = (folded.find(t) for t in terms)
-    first = min((i for i in indices if i != -1), default=-1)
-    if first < 0:
-        return ""
-    start, end = max(0, first - 18), first + 65
-    return (
-        ("…" if start else "")
-        + " ".join(text[start:end].split())
-        + ("…" if end < len(text) else "")
-    )
-
-
 def revision(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -398,7 +386,26 @@ class Library:
             {"key": key, "title": title} for _, _, key, title in sorted(matches)[:3]
         ]
 
-    def scan(self, query="", records=None, refresh=False):
+    def _match(self, key, labels, stamp, terms, scope, refresh):
+        if scope in ("name", "tag"):
+            target = key if scope == "name" else " ".join(labels)
+            folded = target.casefold()
+            return "" if all(t in folded for t in terms) else None
+        head = (key + " " + " ".join(labels)).casefold() if scope == "all" else ""
+        required = [t for t in terms if t not in head]
+        try:
+            if stamp[1] > MAX_INDEX_BYTES:
+                if not required:
+                    return ""
+                return match_file(self.root / key, required, terms)
+            text, folded = self._body(key, stamp, refresh)
+            return match_text(text, folded, required, terms)
+        except OSError:
+            return None if required else ""
+
+    def scan(self, query="", records=None, refresh=False, scope="all"):
+        if scope not in SCOPES or not isinstance(query, str) or len(query) > 1024:
+            raise ValueError("搜索内容过长或范围无效")
         tags, warning = self._read_records() if records is None else (records, "")
         files, folders, known = [], [], set()
         terms = list(dict.fromkeys(query.casefold().split()))
@@ -407,7 +414,8 @@ class Library:
                 folders.append(key)
                 continue
             known.add(key)
-            labels = tags.get(key, {}).get("tags", [])
+            record = tags.get(key, {})
+            labels = record.get("tags", [])
             # On Windows DirEntry.stat carries creation time but may omit inode.
             stamp = st.st_mtime_ns, st.st_size, st.st_ctime_ns
             info = {
@@ -418,15 +426,16 @@ class Library:
             }
             if records is not None:
                 info["stamp"] = stamp
+            if record.get("favorite") is True:
+                info["favorite"] = True
             if terms:
-                head = (key + " " + " ".join(labels)).casefold()
-                try:
-                    text, folded = self._body(key, stamp, refresh)
-                except OSError:
-                    text = folded = ""
-                if not all(t in head or t in folded for t in terms):
+                excerpt = self._match(key, labels, stamp, terms, scope, refresh)
+                if excerpt is None:
                     continue
-                info["excerpt"] = _snippet(text, folded, terms)
+                info["excerpt"] = excerpt
+                info["rank"] = (
+                    rank(key, labels, " ".join(terms)) if scope == "all" else 0
+                )
             files.append(info)
         for key in self.cache.keys() - known:
             self._cached_size -= len(self.cache.pop(key)[1])
@@ -629,7 +638,18 @@ class Library:
             return
         path = paths[0]
         key = self.key(path)
-        if action in ("link", "unlink"):
+        if action == "favorite":
+            if type(value) is not bool:
+                raise ValueError("无效的收藏状态")
+            for p in paths:
+                k = self.key(p)
+                if value:
+                    records.setdefault(k, {})["favorite"] = True
+                else:
+                    records.get(k, {}).pop("favorite", None)
+                    if not records.get(k):
+                        records.pop(k, None)
+        elif action in ("link", "unlink"):
             if len(paths) != 2 or paths[0] == paths[1]:
                 raise ValueError("请选择两篇不同的文档")
             other = self.key(paths[1])

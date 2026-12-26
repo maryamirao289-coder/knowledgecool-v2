@@ -26,14 +26,14 @@ export function catalogList(root, state) {
   after.setAttribute("aria-hidden", "true");
   const height = (item) => (item.excerpt ? 114 : 76);
   function entry(index) {
-    const { key, tags, mtime, excerpt } = items[index];
+    const { key, tags, mtime, excerpt, favorite } = items[index];
     const row = document.createElement("div");
     row.dataset.index = index;
     row.className = "entry row";
     row.style.height = height(items[index]) + "px";
     row.innerHTML = `<input type="checkbox" aria-label="${esc(key)}" data-key="${esc(key)}">
       <button type="button" class="grow" data-act="doc" data-val="${esc(key)}" title="${esc(key)}">
-      <strong class="truncate">${esc(title(key))}</strong>
+      <strong class="truncate">${favorite ? '<span class="favoriteMark" aria-label="' + tr("已收藏") + '">★</span>' : ""}${esc(title(key))}</strong>
       <small class="truncate">${date(mtime)} · ${esc(tags.map((t) => "#" + t).join(" ") || key.split(".").pop().toUpperCase())}</small>
       ${excerpt ? `<span class="snippet">${esc(excerpt)}</span>` : ""}</button>`;
     if (currentQuery) highlight(row.querySelector("button"), currentQuery);
