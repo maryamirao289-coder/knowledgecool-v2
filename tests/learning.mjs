@@ -102,10 +102,34 @@ await workspaceTests(async ({ rpc, page, errors, click, shot }) => {
     await answer(2);
     assert.equal(sent[1].messages[1].content, first);
     assert.equal(sent[1].messages.at(-1).content, "换算成百分比呢？");
+    // Hold the preference acknowledgement until the next question is typed.
+    await page.evaluate(() => {
+      const original = window.pywebview.api;
+      const gate = new Promise((resolve) => (window.releaseModel = resolve));
+      window.pywebview.api = new Proxy(original, {
+        get(target, key) {
+          if (key !== "configure") return target[key];
+          return async (...args) => {
+            const updated = await target[key](...args);
+            await gate;
+            return updated;
+          };
+        },
+      });
+      window.followInput = document.querySelector("#follow");
+    });
     await page.selectOption("#model", "工程助手");
     await page.fill("#follow", "再算一个。");
     await click("send");
     await page.waitForSelector(".sourceDestination");
+    await page.evaluate(() => window.releaseModel());
+    await page.waitForTimeout(200);
+    assert.ok(
+      await page.evaluate(
+        () => window.followInput === document.querySelector("#follow"),
+      ),
+    );
+    assert.equal(await page.inputValue("#follow"), "再算一个。");
     assert.match(await page.textContent(".sourceDestination"), /technical/);
     assert.equal(sent.length, 2);
     await accept();

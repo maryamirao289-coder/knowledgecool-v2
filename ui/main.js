@@ -142,10 +142,24 @@ function openGraph(key) {
   go("graph");
 }
 const model = () => w.profile || cfg.selected_api_profile;
-const choose = async (changes) => {
-  cfg = await api("configure", changes);
-  document.documentElement.dataset.theme = cfg.theme;
-};
+// Serialize preferences and merge only the part that was edited. A late
+// response must not overwrite the current library or replace the recipient
+// object while a user is confirming which notes to send.
+let settingsWrite = Promise.resolve();
+function choose(changes) {
+  const write = settingsWrite.then(async () => {
+    const saved = await api("configure", changes);
+    const values = {};
+    for (const key of Object.keys(changes)) {
+      if (Object.hasOwn(saved, key)) values[key] = saved[key];
+      else if (key === "image_api") values[key] = {};
+    }
+    cfg = { ...cfg, ...values };
+    document.documentElement.dataset.theme = cfg.theme;
+  });
+  settingsWrite = write.catch(() => {});
+  return write;
+}
 function bindings() {
   if (w.manual || w.items.length) return;
   const map = cfg.mode_model_bindings;
@@ -191,26 +205,23 @@ function top() {
       ? cfg.api_profiles[model()].model
       : tr("原接口已删除，请手动选择模型"));
   $("#model").disabled = w.running;
-  $("#model").onchange = async (e) => {
-    const current = w,
-      name = e.target.value;
-    if (!name && canBind) {
-      await choose({ manual_model: false });
-      if (!current.items.length) {
-        current.manual = false;
-        current.profile = cfg.selected_api_profile;
-        if (w === current) bindings();
-        persist(current);
-      }
-      draw();
-      return;
-    }
-    if (!Object.hasOwn(cfg.api_profiles, name)) return;
-    current.profile = name;
-    current.manual = true;
-    persist(current);
-    await choose({ selected_api_profile: name, manual_model: true });
-    draw();
+  $("#model").onchange = (e) => {
+    const name = e.target.value;
+    const automatic = !name && canBind;
+    if (!automatic && !Object.hasOwn(cfg.api_profiles, name)) return;
+    w.manual = !automatic;
+    w.profile = automatic ? cfg.selected_api_profile : name;
+    if (automatic) bindings();
+    persist(w);
+    // Avoid rebuilding the composer and losing an IME composition, text
+    // selection, focus or the click that immediately follows a model switch.
+    top();
+    icons();
+    $("#model").focus({ preventScroll: true });
+    const delta = automatic
+      ? { manual_model: false }
+      : { selected_api_profile: name, manual_model: true };
+    return choose(delta);
   };
 }
 function draw() {
@@ -540,9 +551,15 @@ async function act(a, v) {
       act("restoredFolder", ticket),
     );
   if (a === "folder" || a === "restoredFolder") {
-    if (sessions.some(saving)) return toast(tr("正在保存，请稍候"));
-    if (sessions.some((s) => s.running))
-      return toast(tr("请等生成完成后切换保存位置"));
+    if (sessions.some(saving)) {
+      toast(tr("正在保存，请稍候"));
+      return false;
+    }
+    if (sessions.some((s) => s.running)) {
+      toast(tr("请等生成完成后切换保存位置"));
+      return false;
+    }
+    await settingsWrite;
     await flushPins(sessions);
     const next =
       a === "restoredFolder"
@@ -913,7 +930,7 @@ window.prepareExit = async () => {
   const editing = dialog.open && dialog.hasUnsavedChanges?.();
   clearTimeout(draftTimer);
   try {
-    await flushPins(sessions);
+    await Promise.all([flushPins(sessions), settingsWrite]);
     if (editing) return "editing";
     if (sessions.some((s) => s.running)) return "busy";
     return needsExitWarning(sessions, cfg) ? "temporary" : "ready";
