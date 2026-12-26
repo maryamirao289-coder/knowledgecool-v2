@@ -36,6 +36,22 @@ export function normalizeRows(rows) {
       prompt,
       completion,
       total: count(usage?.total) || prompt + completion,
+      cached:
+        Number.isSafeInteger(usage?.cached) &&
+        usage.cached >= 0 &&
+        usage.cached <= prompt
+          ? usage.cached
+          : null,
+      reasoning:
+        Number.isSafeInteger(usage?.reasoning) &&
+        usage.reasoning >= 0 &&
+        usage.reasoning <= completion
+          ? usage.reasoning
+          : null,
+      first_text:
+        Number.isFinite(row.first_text) && row.first_text >= 0
+          ? row.first_text
+          : null,
       estimated: usage?.estimated === true,
     });
   }
@@ -144,4 +160,32 @@ export function trend(rows, range, now = new Date()) {
   }));
   for (const row of rows) slots[index(row.time) - from]?.rows.push(row);
   return slots.map((s) => ({ label: s.label, ...aggregate(s.rows) }));
+}
+export function breakdown(rows) {
+  const latency = rows
+    .filter((row) => row.status === "成功" && Number.isFinite(row.first_text))
+    .map((row) => row.first_text)
+    .sort((a, b) => a - b);
+  const sumField = (field) => {
+    const values = rows.map((row) => row[field]).filter(Number.isFinite);
+    return values.length ? values.reduce((a, b) => a + b, 0) : null;
+  };
+  const percentile = (p) =>
+    latency.length ? latency[Math.ceil(latency.length * p) - 1] : null;
+  return {
+    samples: latency.length,
+    median:
+      latency.length && latency.length % 2 === 0
+        ? (latency[latency.length / 2 - 1] + latency[latency.length / 2]) / 2
+        : percentile(0.5),
+    slow: percentile(0.95),
+    cached: sumField("cached"),
+    reasoning: sumField("reasoning"),
+  };
+}
+export function toReport(rows) {
+  return rows.map(({ time, group, ...row }) => ({
+    ...row,
+    time: time.toISOString(),
+  }));
 }

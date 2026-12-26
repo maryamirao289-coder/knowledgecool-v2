@@ -18,6 +18,7 @@ class Control:
         self.event = threading.Event()
         self.sock = None
         self.attempts = 0
+        self.usage = None
 
     def check(self):
         if self.event.is_set():

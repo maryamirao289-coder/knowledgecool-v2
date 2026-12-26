@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import sqlite3
 import threading
 import time
 from copy import deepcopy
@@ -9,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from . import archive, chat, examples, key_storage, media, sources
+from . import archive, chat, examples, key_storage, media, metrics, sources
 from .storage import (
     PROVIDER_PRESETS,
     Library,
@@ -52,7 +53,14 @@ def _valid_thread(thread):
 
 
 class Desktop:
-    def __init__(self, data, choose_folder, choose_map=None, choose_archive=None):
+    def __init__(
+        self,
+        data,
+        choose_folder,
+        choose_map=None,
+        choose_archive=None,
+        choose_report=None,
+    ):
         self._pins = data / "pinned"
         self._background = data / "wallpaper.json"
         self._choose = choose_folder
@@ -61,7 +69,8 @@ class Desktop:
         self._pending_archive = None
         self._restored = None
         self._config = data / "config.json"
-        self._metrics = data / "usage_stats.json"
+        self._metrics = metrics.UsageLog(data)
+        self._choose_report = choose_report
         self._warnings = set()
         self._needs_backup = False
         try:
@@ -465,27 +474,26 @@ class Desktop:
         try:
             # File I/O must never block cancel(), progress() or model selection.
             with self._metrics_lock:
-                rows = read_json(self._metrics, [])
-                rows.append(row)
-                write_json(self._metrics, rows)
-        except (ValueError, TypeError, OSError):
+                self._metrics.add(row)
+        except (ValueError, TypeError, OSError, sqlite3.Error):
             result["warning"] = "用量记录写入失败"
         finally:
             with self._lock:
                 self._partial.pop(row["id"], None)
                 self._active.pop(row["id"], None)
 
-    def statistics(self):
+    def statistics(self, report=False):
         with self._metrics_lock:
-            try:
-                rows = read_json(self._metrics, [])
-            except (OSError, ValueError, TypeError):
-                raise ValueError("无法读取用量统计，已保留原文件。") from None
-            return [
-                row
-                for row in rows
-                if isinstance(row, dict) and isinstance(row.get("time"), str)
-            ]
+            rows, warning = self._metrics.list()
+            return {"records": rows, "warning": warning} if report else rows
+
+    def export_usage(self, rows):
+        if not self._choose_report:
+            return None
+        selected = self._choose_report(self._library.root)
+        if not selected:
+            return None
+        return metrics.export(selected, rows)
 
     def progress(self, uid, offset=None):
         text = self._partial.get(uid, "")
@@ -533,10 +541,16 @@ class Desktop:
                 )
             if excerpts is not None:
                 sources.attach(payload, excerpts, options["mode"], kind)
+
+            def publish(text):
+                if text and "first_text" not in row:
+                    row["first_text"] = round(time.monotonic() - started, 3)
+                self._partial[uid] = text
+
             result = chat.generate(
                 profile,
                 payload,
-                lambda text: self._partial.update({uid: text}),
+                publish,
                 control=control,
             )
             row.update(
@@ -552,6 +566,8 @@ class Desktop:
             RuntimeError,
         ) as exc:
             row["attempts"] = control.attempts
+            if control.usage:
+                row["usage"] = control.usage
             if control.event.is_set():
                 row["status"] = "已中止"
                 result = {"error": str(Cancelled())}
@@ -567,6 +583,8 @@ class Desktop:
                         )
                 row["failure"] = self._failure_code(exc)
                 result = {"error": reason}
+            if control.usage:
+                result["usage"] = control.usage
             if self._partial.get(uid):
                 result["partial"] = self._partial[uid]
         finally:

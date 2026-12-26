@@ -224,3 +224,36 @@ body[style*="background-image"] .dash {
     margin-right: 14px;
   }
 }
+.metricBreakdown {
+  padding: 15px 20px;
+  margin: 14px 0;
+}
+.metricBreakdown > div {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.metricBreakdown strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.metricBreakdown small {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.usagePaging {
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+[data-act="usageCSV"] {
+  font-size: 13px;
+}
+@media (max-width: 1020px) {
+  .metricBreakdown > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

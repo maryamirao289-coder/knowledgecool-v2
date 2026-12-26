@@ -1,4 +1,24 @@
 const en = {
+  "导出 CSV": "Export CSV",
+  导出全部符合筛选条件的请求记录: "Export all matching request records",
+  上一页: "Previous page",
+  下一页: "Next page",
+  首字: "First text",
+  首字中位数: "Median time to first text",
+  "首字 P95": "P95 time to first text",
+  "缓存命中 Token": "Cached input tokens",
+  "推理 Token": "Reasoning tokens",
+  "首字延迟按成功返回文本的流式请求统计，样本数":
+    "First-text latency uses successful streams. Sample size",
+  "。缓存和推理用量只计接口明确返回的数据，不重复加到总量。":
+    ". Cached and reasoning tokens are provider-reported subsets of the total.",
+  "部分历史记录无法读取，已保留原文件，仅展示可用记录。":
+    "Some history could not be read. Original files were preserved. Showing available records only.",
+  "接口已返回用量但回答中断，未自动重试":
+    "Usage was reported before the reply was interrupted. No automatic retry.",
+  "接口只返回了部分数据，未自动重试":
+    "Partial data received. No automatic retry.",
+  "请使用 CSV 文件名": "Use a CSV file name",
   个独立问题: "independent questions",
   移除重复: "Remove duplicates",
   "每行一题，依次发送。": "One question per line, sent in order.",

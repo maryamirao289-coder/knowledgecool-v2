@@ -93,7 +93,14 @@ def usage_from_payload(payload: dict):
         return None
     if any(
         value is not None
-        and (isinstance(value, bool) or not isinstance(value, (int, float, str)))
+        and (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float, str))
+            or isinstance(value, float)
+            and not value.is_integer()
+            or isinstance(value, str)
+            and not value.strip().isdecimal()
+        )
         for value in (prompt, completion, total)
     ):
         return None
@@ -103,14 +110,27 @@ def usage_from_payload(payload: dict):
         total = int(total if total is not None else prompt + completion)
     except (TypeError, ValueError, OverflowError):
         return None
-    if min(prompt, completion, total) < 0:
+    if min(prompt, completion) < 0 or not prompt + completion <= total < 2**53:
         return None
-    return {
+    result = {
         "prompt": prompt,
         "completion": completion,
         "total": total,
         "estimated": False,
     }
+    inputs = usage.get("prompt_tokens_details") or usage.get("input_tokens_details")
+    outputs = usage.get("completion_tokens_details") or usage.get(
+        "output_tokens_details"
+    )
+    cached = usage.get("prompt_cache_hit_tokens")
+    if isinstance(inputs, dict):
+        cached = inputs.get("cached_tokens", cached)
+    reasoning = outputs.get("reasoning_tokens") if isinstance(outputs, dict) else None
+    if type(cached) is int and 0 <= cached <= prompt:
+        result["cached"] = cached
+    if type(reasoning) is int and 0 <= reasoning <= completion:
+        result["reasoning"] = reasoning
+    return result
 
 
 def estimate_tokens(text: str) -> int:
@@ -233,7 +253,13 @@ def _incomplete(payload):
     )
 
 
-def read_answer(response, progress):
+def read_answer(response, progress, control=None):
+    def account(payload):
+        data = usage_from_payload(payload)
+        if data and control is not None:
+            control.usage = data
+        return data
+
     content_type = response.headers.get("Content-Type", "").lower()
     if "html" in content_type:
         raise ValueError("接口返回网页，请检查 API 地址是否缺少 /v1 或指向登录页")
@@ -250,6 +276,7 @@ def read_answer(response, progress):
                 )
             if not isinstance(data, dict):
                 raise TypeError("接口返回格式不兼容，请检查模型接口")
+            usage = account(data)
             if data.get("error"):
                 raise ValueError("接口返回错误，请检查模型名称、额度及权限")
             if _incomplete(data):
@@ -258,7 +285,7 @@ def read_answer(response, progress):
                 except ValueError:
                     pass
                 raise ValueError("接口提前结束了回答，请检查输出长度或服务限制")
-            return response_text_from_payload(data), usage_from_payload(data)
+            return response_text_from_payload(data), usage
         response = raw.encode().splitlines()
     text, usage, complete, responses = "", None, False, False
     for line in response:
@@ -278,6 +305,9 @@ def read_answer(response, progress):
         if not isinstance(chunk, dict):
             raise TypeError("接口返回格式不兼容，请检查模型接口")
         event = chunk.get("type")
+        usage = account(chunk) or usage
+        if isinstance(chunk.get("response"), dict):
+            usage = account(chunk["response"]) or usage
         if chunk.get("error") or event in (
             "error",
             "response.failed",
@@ -304,11 +334,9 @@ def read_answer(response, progress):
                     progress(text)
                 if event == "response.incomplete" or _incomplete(final):
                     raise ValueError("接口提前结束了回答，请检查输出长度或服务限制")
-                usage = usage_from_payload(final) or usage
                 complete = True
                 break
             continue
-        usage = usage_from_payload(chunk) or usage
         for choice in (chunk.get("choices") or [])[:1]:
             part = choice.get("delta") or choice.get("message") or {}
             delta = part.get("content") or choice.get("text") or ""
@@ -390,12 +418,13 @@ def generate(profile, messages, progress, open_url=None, control=None):
     for attempt in range(1, attempts + 1):
         control.check()
         control.attempts = attempt
+        retry_wait = None
         try:
             req = urllib.request.Request(
                 url, json.dumps(body, ensure_ascii=False).encode(), headers
             )
             with open_url(req, timeout=300 if vision else 120) as response:
-                answer, usage = read_answer(response, publish)
+                answer, usage = read_answer(response, publish, control)
             control.check()
             if not answer:
                 raise ValueError("未收到正文，请核对模型和接口格式")
@@ -405,6 +434,9 @@ def generate(profile, messages, progress, open_url=None, control=None):
                 "attempts": attempt,
             }
         except urllib.error.HTTPError as exc:
+            raw_delay = (exc.headers or {}).get("Retry-After", "")
+            if str(raw_delay).strip().isdecimal() and len(str(raw_delay)) < 10:
+                retry_wait = int(raw_delay)
             with exc:
                 try:
                     detail = str(json.loads(exc.read(4096))["error"]["message"])
@@ -421,10 +453,22 @@ def generate(profile, messages, progress, open_url=None, control=None):
                     http.client.HTTPException,
                 ):
                     detail = "检查地址、密钥、模型权限和额度"
+            if retry_wait and retry_wait > 30:
+                raise ValueError(
+                    f"HTTP {exc.code} · {detail} · Retry-After {retry_wait}s"
+                ) from None
             if exc.code not in (408, 429, 500, 502, 503, 504) or attempt == attempts:
                 raise ValueError(f"HTTP {exc.code} · {detail}") from None
         except (OSError, http.client.HTTPException) as exc:
             control.check()
+            if control.usage:
+                raise ValueError("接口已返回用量但回答中断，未自动重试") from None
+            if (
+                isinstance(exc, http.client.IncompleteRead)
+                and exc.partial
+                and not received
+            ):
+                raise ValueError("接口只返回了部分数据，未自动重试") from None
             if received:
                 raise ValueError("流式回答中断，已保留收到的部分，未自动重试") from None
             if vision:
@@ -438,7 +482,8 @@ def generate(profile, messages, progress, open_url=None, control=None):
                     f"接口超时或连接中断（{type(exc).__name__}），共尝试 3 次"
                 ) from None
         progress("")
+        delay = max(1.2 * attempt, retry_wait or 0)
         if managed:
-            control.event.wait(1.2 * attempt)
+            control.event.wait(delay)
         else:
-            time.sleep(1.2 * attempt)
+            time.sleep(delay)

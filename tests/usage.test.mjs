@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aggregate, normalizeRows, rangeRows, trend } from "../ui/usage.js";
+import {
+  aggregate,
+  breakdown,
+  normalizeRows,
+  rangeRows,
+  toReport,
+  trend,
+} from "../ui/usage.js";
 const now = new Date(2026, 3, 1, 22);
 const nowRow = {
   time: now.toISOString(),
@@ -78,4 +85,50 @@ test("unusually long histories are bounded and every row remains included", () =
     series.reduce((n, s) => n + s.count, 0),
     2,
   );
+});
+test("provider metadata keeps zero, unavailable, and canceled cases distinct", () => {
+  assert.deepEqual(breakdown(rows), {
+    samples: 0,
+    median: null,
+    slow: null,
+    cached: null,
+    reasoning: null,
+  });
+  const samples = normalizeRows([
+    {
+      ...nowRow,
+      first_text: 2,
+      usage: { prompt: 6, cached: 0, completion: 6, reasoning: 4 },
+    },
+    {
+      ...nowRow,
+      first_text: 4,
+      usage: { prompt: 4, cached: 90, completion: 1, reasoning: 2 },
+    },
+    {
+      ...nowRow,
+      first_text: 20,
+      status: "已中止",
+      usage: { prompt: 6, cached: 0 },
+    },
+    {
+      ...nowRow,
+      first_text: 90,
+      status: "失败",
+      prompt: "private prompt",
+      api_key: "hidden",
+    },
+  ]);
+  assert.deepEqual(breakdown(samples), {
+    samples: 2,
+    median: 3,
+    slow: 4,
+    cached: 0,
+    reasoning: 4,
+  });
+  assert.doesNotMatch(
+    JSON.stringify(toReport(samples)),
+    /private|hidden|group/,
+  );
+  assert.equal(toReport(samples)[0].time, now.toISOString());
 });

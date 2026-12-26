@@ -66,7 +66,20 @@ def run(data, testing=False):
         )
         return selected[0] if selected else None
 
-    api = Desktop(data, choose, choose_map, choose_archive)
+    def choose_report(folder):
+        from core.storage import now_stamp
+
+        if testing:
+            return data / "usage.csv"
+        selected = window.create_file_dialog(
+            webview.FileDialog.SAVE,
+            directory=str(folder.parent),
+            save_filename=f"KnowledgeCool_usage_{now_stamp()}.csv",
+            file_types=("CSV (*.csv)",),
+        )
+        return selected[0] if selected else None
+
+    api = Desktop(data, choose, choose_map, choose_archive, choose_report)
     window = webview.create_window(
         "Knowledge" if api._cfg.get("language") == "en" else "知识库",
         str(root / "ui-dist" / "index.html"),

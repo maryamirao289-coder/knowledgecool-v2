@@ -1,6 +1,14 @@
-import { api, $, i, esc, icons, select, num, button as b } from "./view";
+import { api, $, i, esc, icons, select, num, toast, button as b } from "./view";
 import { tr } from "./lang";
-import { normalizeRows, aggregate, rangeRows, trend, groupKey } from "./usage";
+import {
+  normalizeRows,
+  aggregate,
+  rangeRows,
+  trend,
+  groupKey,
+  breakdown,
+  toReport,
+} from "./usage";
 import "./dashboard.css";
 
 const usage = (s, key = "total") => (s.estimated ? "≈" : "") + num(s[key]);
@@ -63,13 +71,14 @@ export function consoleView(main, cfg, sessions) {
     ${select("range", { all: tr("全部时间"), 7: tr("近 7 天"), 30: tr("近 30 天"), 1: tr("今天") }, "all")}
     ${b("statsRefresh", "refresh-cw", "", "icon", tr("刷新"))}
   </div>
-  <div class="row live"></div><div id="metrics" aria-live="polite"></div>
+  <div class="row live"></div><small id="metricsWarning" class="red" hidden></small><div id="metrics" aria-live="polite"></div>
   <section class="recent" hidden>
     <div class="row wrap"><h3>${tr("近期请求")}</h3><small id="recordCount"></small><span class="grow"></span>
       <div id="kindFilter"></div>
       ${select("statusFilter", { "": tr("全部结果"), 成功: tr("成功"), 失败: tr("失败"), 已中止: tr("已中止") }, "")}
+      ${b("usageCSV", "download", tr("导出 CSV"), "soft", tr("导出全部符合筛选条件的请求记录"))}
     </div>
-    <div id="entries"></div>
+    <div id="entries"></div><div class="row usagePaging"></div>
   </section>
   </div>`;
   const panel = $("#metrics"),
@@ -88,20 +97,51 @@ export function consoleView(main, cfg, sessions) {
     pending = false;
   range.setAttribute("aria-label", tr("统计时间"));
   status.setAttribute("aria-label", tr("结果"));
-  function recentRequests() {
+  let selection = [],
+    currentPage = 0;
+  const exportButton = $("[data-act=usageCSV]");
+  function recentRequests(reset = true) {
+    if (reset) currentPage = 0;
     const type = $("#kind").value;
     const matches = rows.filter(
       (r) =>
         (!status.value || r.status === status.value) &&
         (!type || r.kind === type),
     );
-    $("#recordCount").textContent =
-      num(Math.min(100, matches.length)) + " / " + num(matches.length);
+    selection = matches;
+    exportButton.disabled = !matches.length;
+    const pages = Math.ceil(matches.length / 100);
+    currentPage = Math.min(currentPage, Math.max(0, pages - 1));
+    const offset = currentPage * 100;
+    $("#recordCount").textContent = matches.length
+      ? `${num(offset + 1)}–${num(Math.min(offset + 100, matches.length))} / ${num(matches.length)}`
+      : "0";
+    const paging = $(".usagePaging");
+    paging.hidden = pages < 2;
+    paging.innerHTML =
+      pages < 2
+        ? ""
+        : `${b("prevPage", "chevron-left", "", "icon", tr("上一页"))}<small>${currentPage + 1} / ${pages}</small>${b("nextPage", "chevron-right", "", "icon", tr("下一页"))}`;
+    if (pages > 1) {
+      for (const [key, delta] of [
+        ["prevPage", -1],
+        ["nextPage", 1],
+      ]) {
+        const btn = paging.querySelector('[data-act="' + key + '"]');
+        btn.disabled = currentPage + delta < 0 || currentPage + delta >= pages;
+        btn.onclick = () => {
+          currentPage += delta;
+          recentRequests(false);
+          recent.scrollIntoView({ block: "start" });
+        };
+      }
+      icons();
+    }
     $("#entries").innerHTML = table(
       "recentUsage",
       ["时间", "模型 / 接口", "用途", "结果", "重试", "耗时", "Token"],
       matches
-        .slice(0, 100)
+        .slice(offset, offset + 100)
         .map((r) => {
           const outcome =
             r.status === "成功"
@@ -121,10 +161,36 @@ export function consoleView(main, cfg, sessions) {
       <td>${modelName(r.profile, r.model)}</td><td>${esc(tr(r.kind))}</td>
       <td class="${outcome}">${esc(tr(r.status))}${r.failure ? `<small>${esc(r.failure)}</small>` : ""}</td>
       <td>${r.attempts === null ? "—" : num(Math.max(0, r.attempts - 1))}</td>
-      <td>${seconds(r)}</td><td>${r.total ? usage(r) : "—"}</td></tr>`;
+      <td>${seconds(r)}${r.first_text != null ? `<small>${tr("首字")} ${r.first_text.toFixed(2)} s</small>` : ""}</td><td>${r.total ? usage(r) : "—"}</td></tr>`;
         })
         .join(""),
     );
+  }
+  exportButton.onclick = async () => {
+    if (!selection.length || exportButton.disabled) return;
+    exportButton.disabled = true;
+    try {
+      const saved = await api("export_usage", toReport(selection));
+      if (saved) toast(tr("已导出") + " · " + saved);
+    } catch (err) {
+      toast(tr(err.message));
+    } finally {
+      if (!disposed) exportButton.disabled = !selection.length;
+    }
+  };
+  function details(rows) {
+    const d = breakdown(rows);
+    if (!d.samples && d.cached === null && d.reasoning === null) return "";
+    const cells = [
+      [tr("首字中位数"), d.median === null ? "—" : d.median.toFixed(2) + " s"],
+      [tr("首字 P95"), d.slow === null ? "—" : d.slow.toFixed(2) + " s"],
+      [tr("缓存命中 Token"), d.cached === null ? "—" : num(d.cached)],
+      [tr("推理 Token"), d.reasoning === null ? "—" : num(d.reasoning)],
+    ];
+    return `<section class="metricBreakdown card">
+      <div>${cells.map(([name, v]) => `<div><small>${esc(name)}</small><strong>${esc(v)}</strong></div>`).join("")}</div>
+      <small>${tr("首字延迟按成功返回文本的流式请求统计，样本数")} ${num(d.samples)}${tr("。缓存和推理用量只计接口明确返回的数据，不重复加到总量。")}</small>
+    </section>`;
   }
   function update() {
     const key = $("#modelStats").value;
@@ -185,6 +251,7 @@ export function consoleView(main, cfg, sessions) {
       )
       .join("")}</div>
       ${chart(trend(rows, range.value, now))}
+      ${details(rows)}
       <h3>${tr("各模型用量")}</h3>
       ${table(
         "modelUsage",
@@ -220,9 +287,13 @@ export function consoleView(main, cfg, sessions) {
     }
     loading = reload.disabled = true;
     try {
-      const list = await api("statistics");
+      const list = await api("statistics", true);
       if (disposed) return;
-      records = normalizeRows(list);
+      records = normalizeRows(list?.records || list);
+      $("#metricsWarning").hidden = !list?.warning;
+      $("#metricsWarning").textContent = tr(
+        "部分历史记录无法读取，已保留原文件，仅展示可用记录。",
+      );
       const model = $("#modelStats")?.value || "",
         kind = $("#kind")?.value || "";
       groupNames = new Map();

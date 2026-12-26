@@ -209,10 +209,12 @@ export async function execute(
         );
         w.request = null;
         if (r.partial) t.partial = r.partial;
+        if (r.usage) {
+          t.usage += r.usage.total || 0;
+          t.estimate ||= r.usage.estimated;
+        }
         if (w.stop) throw Error("已中止");
         if (r.error) throw Error(r.error);
-        t.usage += r.usage.total;
-        t.estimate ||= r.usage.estimated;
         const answer = {
           role: "assistant",
           content: r.answer,

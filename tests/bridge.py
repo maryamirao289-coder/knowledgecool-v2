@@ -69,7 +69,10 @@ def main():
         root = data / "library"
         write_json(data / "config.json", {"output_dir": str(root)})
         desktop = Desktop(
-            data, lambda: data, choose_archive=lambda *_: data / "library.zip"
+            data,
+            lambda: data,
+            choose_archive=lambda *_: data / "library.zip",
+            choose_report=lambda *_: data / "report.csv",
         )
         address = ""
         safe = {
@@ -92,6 +95,7 @@ def main():
             "wallpaper",
             "export",
             "statistics",
+            "export_usage",
             "warnings",
             "progress",
         }
@@ -100,6 +104,13 @@ def main():
             try:
                 if name == "seed":
                     result = seed(desktop, root, *args)
+                elif name == "report_rows":
+                    import csv
+
+                    with (data / "report.csv").open(
+                        encoding="utf-8-sig", newline=""
+                    ) as report:
+                        result = list(csv.DictReader(report))
                 elif name == "test_endpoint":
                     port = int(args[0])
                     if not 1 <= port <= 65535:

@@ -45,6 +45,7 @@ PROJECT = [
     "test_archive.py",
     "test_config.py",
     "test_graph.py",
+    "test_metrics.py",
     "test_resilience.py",
     "test_search.py",
     "test_sources.py",
@@ -58,6 +59,7 @@ PROJECT = [
     "tests/benchmark.py",
     "tests/bridge.py",
     "tests/catalog.mjs",
+    "tests/dashboard.mjs",
     "tests/learning.mjs",
     "tests/lookup.test.mjs",
     "tests/organizing.mjs",
@@ -76,6 +78,7 @@ PROJECT = [
     "core/graph.py",
     "core/key_storage.py",
     "core/media.py",
+    "core/metrics.py",
     "core/search.py",
     "core/service.py",
     "core/sources.py",
@@ -163,6 +166,7 @@ def verify_app():
         if Path(key).name.casefold() in {
             "config.json",
             "usage_stats.json",
+            "usage.sqlite3",
             "wallpaper.json",
             ".knowledge_base_meta.json",
         }:
