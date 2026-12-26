@@ -13,6 +13,12 @@ await workspaceTests(async ({ rpc, page, errors, click, shot }) => {
   await page.waitForSelector("#draft");
   await page.keyboard.press("F1");
   await page.waitForSelector("dialog #quickHelp");
+  await page.click('[data-guide="1"]');
+  assert.match(await page.innerText("#quickHelp"), /备份与恢复/);
+  await page.click('[data-guide="2"]');
+  assert.ok((await page.locator(".hotkeys kbd").count()) >= 16);
+  await page.click('[data-guide="0"]');
+  assert.match(await page.innerText("#quickHelp"), /会话归档/);
   await shot("help");
   await page.keyboard.press("Escape");
   await click("graph");

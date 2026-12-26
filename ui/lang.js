@@ -1,4 +1,16 @@
 const en = {
+  问答与保存: "Chat & save",
+  笔记与数据: "Notes & data",
+  快捷键: "Shortcuts",
+  整理与查找: "Organize and search",
+  "点「预览并选题」核对题目。遇到重复题或一次输入至少 10 题时自动预览。可在题目列表中只重试失败项。":
+    "Review questions before sending. A preview opens for duplicates or 10 or more questions. Select failed items in the queue to retry them individually.",
+  "常驻会话关闭时选「归档并关闭」，从侧栏的归档图标或「查找会话」中恢复。恢复不调用模型。未完成片段需先复制。":
+    "When closing a pinned chat, choose Archive and close. Restore it locally from the sidebar or Find chats. Copy any interrupted replies first.",
+  "Ctrl + K 搜索文件名、标签或正文。Ctrl + P 快速打开笔记。编辑时输入 [[ 插入引用。遇到外部修改，先对比差异再保存。":
+    "Ctrl + K searches names, tags and text. Ctrl + P opens a note. Type [[ to insert a link. Compare changes before saving if the file was edited elsewhere.",
+  "在文档列表底部创建本地 ZIP 备份。恢复到独立目录后可切换文档库。备份不含模型配置、会话、图片附件和用量记录。":
+    "Create a local ZIP below the notes list. Restore to a separate folder and switch libraries when ready. Backups exclude model settings, chats, image files and usage records.",
   "保留当前草稿？": "Keep the current draft?",
   放弃并切换: "Discard and switch",
   "切换模板会替换尚未保存的提示词。":
@@ -382,8 +394,8 @@ const en = {
   "请在当前库之外选择一个父目录。软件会校验文件并在其中新建独立目录，不覆盖现有笔记。":
     "Choose a parent folder outside the current library. Files are verified before a separate folder is created. Existing notes stay untouched.",
   当前文档目录: "Current library",
-  "包含当前目录的 Markdown、TXT、文件夹、标签、收藏、关联、图谱视图和复习卡。不会打包软件设置、API 密钥配置、常驻会话或用量记录。":
-    "Includes Markdown and TXT files, folders, tags, favorites, links, graph views and study cards. Excludes app settings, API credentials, pinned chats and usage records.",
+  "包含当前目录的 Markdown、TXT、文件夹、标签、收藏、关联、图谱视图和复习卡。不会打包软件设置、API 密钥配置、常驻或归档会话和用量记录。":
+    "Includes Markdown and TXT files, folders, tags, favorites, links, graph views and study cards. Excludes app settings, API credentials, pinned and archived chats, and usage records.",
   "ZIP 未加密。正文中自行写入的敏感信息也会保留。点号开头的目录、符号链接和图片附件不包含在内。":
     "The ZIP is unencrypted and includes anything written in your notes. Dot folders, symbolic links and image attachments are excluded.",
   创建本地备份: "Create backup",

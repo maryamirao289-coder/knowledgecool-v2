@@ -4,11 +4,16 @@ import { version } from "../package.json";
 import "./help.css";
 
 export function help() {
-  const topics = [
+  const chats = [
     [
       "message-circle",
       "问答与追问",
       "在「模型管理」填写接口和模型。批量提问每行一题，选择某一题后可单独追问。",
+    ],
+    [
+      "list",
+      "批量提问",
+      "点「预览并选题」核对题目。遇到重复题或一次输入至少 10 题时自动预览。可在题目列表中只重试失败项。",
     ],
     [
       "git-branch",
@@ -26,6 +31,18 @@ export function help() {
       "保存最新回答和完整会话都在本机完成。AI 综合总结会把本题全部问答发给所选模型。",
     ],
     [
+      "archive",
+      "会话归档",
+      "常驻会话关闭时选「归档并关闭」，从侧栏的归档图标或「查找会话」中恢复。恢复不调用模型。未完成片段需先复制。",
+    ],
+  ];
+  const notes = [
+    [
+      "search",
+      "整理与查找",
+      "Ctrl + K 搜索文件名、标签或正文。Ctrl + P 快速打开笔记。编辑时输入 [[ 插入引用。遇到外部修改，先对比差异再保存。",
+    ],
+    [
       "waypoints",
       "把笔记连起来",
       "在正文里写 [[占空比]]，或用 [[PWM#周期|查看周期]] 指向章节。单击图谱节点看关联，双击打开文档。虚线表示本地推测的关系。",
@@ -34,6 +51,11 @@ export function help() {
       "graduation-cap",
       "复习",
       "从问答或笔记中选中内容制卡，保存到当前文档库。空格翻看答案，数字 1 至 4 安排复习。删除来源笔记会保留卡片。",
+    ],
+    [
+      "download",
+      "备份与恢复",
+      "在文档列表底部创建本地 ZIP 备份。恢复到独立目录后可切换文档库。备份不含模型配置、会话、图片附件和用量记录。",
     ],
     [
       "pin",
@@ -66,16 +88,42 @@ export function help() {
     `
     <div id="quickHelp">
       <small>KnowledgeCool · v${esc(version)}</small>
-      ${topics
+      <div class="row helpSelect" role="group" aria-label="${tr("使用指南")}">
+       <button type="button" class="on" aria-pressed="true" data-guide="0">${tr("问答与保存")}</button>
+       <button type="button" aria-pressed="false" data-guide="1">${tr("笔记与数据")}</button>
+       <button type="button" aria-pressed="false" data-guide="2">${tr("快捷键")}</button>
+      </div>
+      <div class="helpContent scroll">
+      ${[...chats, ...notes]
         .map(
-          ([icon, title, body]) => `<div class="tipRow"><span>${i(icon)}</span>
+          (
+            [icon, title, body],
+            index,
+          ) => `<div class="tipRow" data-topic="${index < chats.length ? 0 : 1}"><span>${i(icon)}</span>
         <div><strong>${tr(title)}</strong><p>${tr(body)}</p></div></div>`,
         )
         .join("")}
-      <div class="hotkeys">${keys.map(([key, label]) => `<div class="row"><kbd>${key}</kbd>${tr(label)}</div>`).join("")}</div>
-    </div>`,
+      <div class="hotkeys" data-topic="2">${keys.map(([key, label]) => `<div class="row"><kbd>${key}</kbd>${tr(label)}</div>`).join("")}</div>
+    </div></div>`,
     () => {},
     tr("关闭"),
   );
   $("#back").hidden = true;
+  const show = (tab) => {
+    $("#quickHelp")
+      .querySelectorAll("[data-guide]")
+      .forEach((button) => {
+        const on = button.dataset.guide === tab;
+        button.classList.toggle("on", on);
+        button.setAttribute("aria-pressed", String(on));
+      });
+    for (const el of $("#quickHelp").querySelectorAll("[data-topic]"))
+      el.hidden = el.dataset.topic !== tab;
+    $(".helpContent").scrollTop = 0;
+  };
+  $(".helpSelect").onclick = (e) => {
+    const button = e.target.closest("[data-guide]");
+    if (button) show(button.dataset.guide);
+  };
+  show("0");
 }
