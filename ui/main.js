@@ -12,6 +12,7 @@ import {
 } from "./extras";
 import { tr, setLanguage, english } from "./lang";
 import "./style.css";
+import { pickSources, reviewSources, authorizeSources } from "./sources";
 import {
   api,
   $,
@@ -89,6 +90,12 @@ function changePaths(changed) {
   remapGraph(changed);
   for (const session of sessions) {
     let dirty = false;
+    for (const entry of session.sources) {
+      if (entry.key && changed.has(entry.key)) {
+        entry.key = changed.get(entry.key) || "";
+        dirty = true;
+      }
+    }
     for (const t of session.items) {
       for (const key of ["file", "summaryFile", "autoFile", "savedFile"]) {
         if (t[key] && changed.has(t[key])) {
@@ -99,6 +106,14 @@ function changePaths(changed) {
     }
     if (dirty) persist(session);
   }
+}
+function startFromNotes(keys, selection = "") {
+  if (sessions.length >= 10) return toast(tr("已暂存 10 个会话，请先关闭一个"));
+  pickSources({
+    keys,
+    selection,
+    apply: (entries) => act("askSources", entries),
+  });
 }
 function openGraph(key) {
   focusGraph(key);
@@ -200,7 +215,12 @@ function draw() {
   top();
   main.className = page;
   if (page === "library")
-    releaseView = library(main, cfg, { openGraph, go, changePaths });
+    releaseView = library(main, cfg, {
+      openGraph,
+      go,
+      changePaths,
+      startFromNotes,
+    });
   else if (page === "graph")
     releaseView = graphView(main, { openDocument, go });
   else if (page === "console") releaseView = consoleView(main, cfg, sessions);
@@ -243,7 +263,7 @@ function composer() {
      ),
    )
    .join("")}</div>
- <span class="grow"></span>${custom || w.mode === "vision" ? "" : `<label class="toggle"><input id="batch" type="checkbox" ${w.batch ? "checked" : ""}>${tr("批量提问")}</label>`}</div>
+ <span class="grow"></span>${custom || w.mode === "vision" || w.sources.length ? "" : `<label class="toggle"><input id="batch" type="checkbox" ${w.batch ? "checked" : ""}>${tr("批量提问")}</label>`}</div>
  ${
    custom
      ? `<div class="row wrap">${select("prompts", { "": tr("临时 Prompt"), ...identity(Object.keys(cfg.custom_prompts)) }, w.promptName)}
@@ -257,6 +277,7 @@ function composer() {
      b("length", "", tr(label), w.length === key ? "on" : "", tr(label), key),
    )
    .join("")}</div>
+ ${w.mode === "description" && !w.batch ? b("pickSources", "book-open", w.sources.length ? tr("参考笔记") + " · " + w.sources.length : tr("引用笔记"), w.sources.length ? "soft" : "", tr("选择或编辑随问题发送的摘录")) : ""}
  <span class="grow"></span><small>Ctrl + Enter</small>${b("send", "arrow-up", w.batch ? tr("开始批量提问") : tr("发送问题"), "primary send")}</div>
  </section>
  <div class="row preferences wrap">${saveControls()}<span class="truncate" title="${esc(cfg.output_dir)}">${esc(cfg.output_dir)}</span></div>
@@ -283,7 +304,7 @@ function composer() {
   } else if (w.mode === "vision") {
     bindQuality(w, persist);
     $("#upload").onchange = (e) => attach(e.target.files[0]);
-  } else
+  } else if ($("#batch"))
     $("#batch").onchange = (e) => {
       w.batch = e.target.checked;
       draw();
@@ -340,13 +361,27 @@ function notify(s, part = false, changed = null) {
     sidebar();
   }
 }
-function send(summary = false) {
+function send(summary = false, confirmed = false) {
   if (saving(w)) return toast(tr("正在保存，请稍候"));
   if (w.running) return toast(tr("当前会话正在生成"));
   if (!Object.hasOwn(cfg.api_profiles, model()))
     return toast(tr("原接口已删除，请手动选择模型"));
   w.profile = model();
-  const stream = cfg.api_profiles[model()].stream;
+  const profile = cfg.api_profiles[model()];
+  const stream = profile.stream;
+  const current = w,
+    name = model();
+  const authorized = () =>
+    confirmed ||
+    authorizeSources(current, name, profile, summary, () => {
+      if (
+        w !== current ||
+        model() !== name ||
+        cfg.api_profiles[name] !== profile
+      )
+        throw Error(tr("接收模型有变化，请重新确认。"));
+      return send(summary, true);
+    });
   if (!w.items.length) {
     if (w.mode === "vision" && loadingImages.has(w))
       return toast(tr("图片正在载入，请稍候"));
@@ -360,6 +395,7 @@ function send(summary = false) {
         return toast(err.message);
       }
     }
+    if (!authorized()) return;
     w.items = (w.batch ? splitQuestions(w.draft) : [w.draft.trim()]).map(
       thread,
     );
@@ -372,6 +408,7 @@ function send(summary = false) {
     return toast(tr("上次总结还未保存，请先重新保存总结"));
   if (!summary && t.messages.length && !t.draft.trim())
     return $("#follow").focus();
+  if (!authorized()) return;
   return execute(w, [t], model(), notify, summary, stream);
 }
 function close(s) {
@@ -429,6 +466,7 @@ async function act(a, v) {
     if (cfg.output_dir === next.output_dir) return;
     cfg = next;
     for (const s of sessions) {
+      for (const source of s.sources) source.key = "";
       for (const t of s.items) {
         t.file = "";
         t.summaryFile = "";
@@ -461,7 +499,9 @@ async function act(a, v) {
       );
     return modal(
       tr("常驻会话"),
-      tr("此会话的草稿、图片和问答将以明文保存在本机，下次启动自动恢复。"),
+      tr(
+        "此会话的草稿、图片、引用摘录和问答将以明文保存在本机，下次启动自动恢复。",
+      ),
       async () => {
         s.pinned = true;
         try {
@@ -478,7 +518,7 @@ async function act(a, v) {
   if (a === "illustrate" && w.running) return toast(tr("当前会话正在生成"));
   if (a === "illustrate" && !w.running)
     return illustrate(cfg, w, active(w), notify);
-  if (a === "new" || a === "askKeyword") {
+  if (a === "new" || a === "askKeyword" || a === "askSources") {
     persist(w);
     if (sessions.length >= 10)
       return toast(tr("已暂存 10 个会话，请先关闭一个"));
@@ -487,7 +527,13 @@ async function act(a, v) {
       manual: !!w.manual,
       fmt: w.fmt,
       length: w.length,
-      mode: a === "askKeyword" ? "keyword" : w.mode,
+      mode:
+        a === "askKeyword"
+          ? "keyword"
+          : a === "askSources"
+            ? "description"
+            : w.mode,
+      sources: a === "askSources" ? v : [],
       draft: a === "askKeyword" ? v : "",
       prompt: w.prompt,
       promptName: w.promptName,
@@ -526,7 +572,27 @@ async function act(a, v) {
       : close(s);
   }
   if (page !== "home") return;
+  if (a === "reviewSources" && w.sources.length)
+    return reviewSources(w.sources, Number(v), openDocument);
+  if (
+    a === "pickSources" &&
+    !w.items.length &&
+    !w.batch &&
+    w.mode === "description"
+  ) {
+    const current = w;
+    return pickSources({
+      existing: w.sources,
+      apply: (items) => {
+        current.sources = items;
+        draw();
+        $("#draft")?.focus();
+      },
+    });
+  }
   if (a === "mode" || a === "length") {
+    if (a === "mode" && w.sources.length && v !== w.mode)
+      return toast(tr("请先移除参考笔记，或新建会话。"));
     w[a] = v;
     if (w.mode !== "vision") w.image = "";
     if (["custom", "vision"].includes(w.mode)) w.batch = false;
@@ -639,7 +705,7 @@ async function act(a, v) {
   if (a === "saveSummary") {
     const current = w,
       t = active(current);
-    await saveSummary(t);
+    await saveSummary(t, current);
     persist(current);
     if (active(w) === t && page === "home") draw();
   }

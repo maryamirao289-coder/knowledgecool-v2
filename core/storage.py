@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .graph import MAX_INDEX_BYTES, build_graph, label, normalize, parse
+from .sources import bibliography
 
 APP_NAME = "知识库"
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
@@ -732,6 +733,8 @@ class Library:
                 text = heading + "\n\n" + text
             if messages[-1].get("model"):
                 text += f"\n\n{attribution} · {messages[-1]['model']}"
+        if mode in ("full", "summary"):
+            text += bibliography(messages[0].get("references"), self, english, markdown)
         self.root.mkdir(parents=True, exist_ok=True)
         suffix = ".md" if markdown else ".txt"
         path, stamp, digest = self.handles.get(handle, (None, None, None))

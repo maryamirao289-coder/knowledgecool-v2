@@ -13,6 +13,7 @@ import {
 
 export function selectionTools() {
   return (
+    b("askMarked", "message-circle", "", "icon", tr("引用所选笔记提问")) +
     b("tagMany", "tags", "", "icon", tr("批量编辑标签")) +
     b("moveMany", "folder-input", "", "icon", tr("批量移动文档")) +
     b("delete", "trash-2", "", "icon red", tr("移至回收站"))

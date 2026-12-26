@@ -1,3 +1,4 @@
+import { sourceStrip, citeSources } from "./sources";
 import { tr } from "./lang";
 import {
   $,
@@ -16,7 +17,7 @@ import { render } from "./markdown";
 // Replies are immutable. Keep their rendered DOM only as long as the message
 // object lives. Moving the node preserves its copy handlers without reparsing.
 const answersCache = new WeakMap();
-function paintAnswer(el, owner, content) {
+function paintAnswer(el, owner, content, sources) {
   const previous = answersCache.get(owner);
   const language = document.documentElement.lang;
   if (
@@ -28,6 +29,7 @@ function paintAnswer(el, owner, content) {
     return;
   }
   render(el, content);
+  citeSources(el, sources);
   // Section IDs used by the reader would repeat across answers.
   el.querySelectorAll("[id^=section-]").forEach((h) => h.removeAttribute("id"));
   answersCache.set(owner, { content, language, node: el });
@@ -199,6 +201,7 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
     </div>
     ${batchActions}
     <div class="scroll" id="reading"><div class="paper">
+      ${sourceStrip(w.sources)}
       ${w.image ? `<button class="photoPreview" data-act="viewImage" title="${tr("查看发送的图片")}"><img class="attachment" alt="${tr("提问图片")}" src="${esc(w.image)}"></button>` : ""}
       ${answers}${summary}
       ${!has || t.pending === "追问" ? `<div class="question">${esc(has ? t.draft : t.question)}</div>` : ""}
@@ -244,9 +247,9 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
   connectSave();
   main.querySelectorAll("article[data-index]").forEach((el) => {
     const message = t.messages[el.dataset.index];
-    paintAnswer(el, message, message.content);
+    paintAnswer(el, message, message.content, w.sources);
   });
-  if ($("#summary")) paintAnswer($("#summary"), t, t.summary);
+  if ($("#summary")) paintAnswer($("#summary"), t, t.summary, w.sources);
   else answersCache.delete(t);
   partial(t);
   const nodes = main.querySelectorAll(

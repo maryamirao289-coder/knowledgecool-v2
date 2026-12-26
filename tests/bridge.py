@@ -76,6 +76,7 @@ def main():
             "documents",
             "suggest",
             "read",
+            "excerpt",
             "change",
             "graph",
             "install_example",

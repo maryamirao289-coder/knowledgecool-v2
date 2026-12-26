@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from . import chat, examples, key_storage, media
+from . import chat, examples, key_storage, media, sources
 from .storage import (
     PROVIDER_PRESETS,
     Library,
@@ -209,6 +209,10 @@ class Desktop:
         with self._files:
             return self._library.save_note(key, name, folder, text, expected)
 
+    def excerpt(self, key):
+        with self._files:
+            return sources.excerpt(self._library.resolve(key))
+
     def read(self, key):
         with self._files:
             return self._library.resolve(key).read_text(
@@ -258,6 +262,7 @@ class Desktop:
                     ):
                         raise ValueError("常驻会话格式异常")
                     root = pin.pop("_library_root", None)
+                    sources.restore(pin, self._library, root == str(self._library.root))
                     for t in threads:
                         self._restore_exports(t, root)
                     items.append((path.stat().st_mtime_ns, pin))
@@ -437,6 +442,8 @@ class Desktop:
                 raise ValueError(key_storage.UNAVAILABLE)
             if options.get("mode") == "vision" and kind != "AI总结":
                 row["kind"] = "识图" + kind
+            options = dict(options)
+            excerpts = options.pop("sources", None)
             original = messages
             messages = [{"role": m["role"], "content": m["content"]} for m in original]
             if kind == "AI总结":
@@ -457,6 +464,8 @@ class Desktop:
                     payload[0]["content"].replace("中文", "英文")
                     + "\nRespond in English throughout, including headings."
                 )
+            if excerpts is not None:
+                sources.attach(payload, excerpts, options["mode"], kind)
             result = chat.generate(
                 profile,
                 payload,

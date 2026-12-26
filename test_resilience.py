@@ -192,16 +192,16 @@ class ResilienceTests(unittest.TestCase):
             {"role": "assistant", "content": "one"},
         ]
         key = self.service.export(messages, "full", "md", handle)
-        item = dict(
-            question="PWM",
-            messages=messages,
-            file=key,
-            autoFile=key,
-            savedFile=key,
-            savedTurns=2,
-            handle=handle,
-            summaryFile=key,
-        )
+        item = {
+            "question": "PWM",
+            "messages": messages,
+            "file": key,
+            "autoFile": key,
+            "savedFile": key,
+            "savedTurns": 2,
+            "handle": handle,
+            "summaryFile": key,
+        }
         self.service.pin(uid, {"uid": uid, "items": [item]})
         # The user chose another folder. Simulate exit before JS updates any pin.
         other = self.root / "alternate"

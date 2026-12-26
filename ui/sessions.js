@@ -22,6 +22,7 @@ export function workspace() {
     draft: "",
     prompt: "",
     batch: false,
+    sources: [],
     save: false,
     fmt: "md",
     items: [],
@@ -59,11 +60,21 @@ async function write(item, task) {
 export function exportItem(w, t, mode, auto = false, quiet = false) {
   return write(t, () => exportText(w, t, mode, auto, quiet));
 }
+function localReferences(w) {
+  return w.sources?.length
+    ? { references: w.sources.map((item) => item.key) }
+    : {};
+}
 async function exportText(w, t, mode, auto, quiet) {
   const turns = t.messages.length;
   const key = await api(
     "export",
-    t.messages.map(({ content, role, model }) => ({ content, role, model })),
+    t.messages.map(({ content, role, model }, index) => ({
+      content,
+      role,
+      model,
+      ...(!index && mode === "full" ? localReferences(w) : {}),
+    })),
     mode,
     w.fmt,
     auto ? t.handle : "",
@@ -78,10 +89,10 @@ async function exportText(w, t, mode, auto, quiet) {
   }
   return key;
 }
-export function saveSummary(t) {
-  return write(t, () => exportSummary(t));
+export function saveSummary(t, w) {
+  return write(t, () => exportSummary(t, w));
 }
-async function exportSummary(t) {
+async function exportSummary(t, w) {
   const answer = {
     role: "assistant",
     model: t.summaryModel,
@@ -89,7 +100,10 @@ async function exportSummary(t) {
   };
   t.summaryFile = await api(
     "export",
-    [{ role: "user", content: t.messages[0].content }, answer],
+    [
+      { role: "user", content: t.messages[0].content, ...localReferences(w) },
+      answer,
+    ],
     "summary",
     "md",
     "",
@@ -175,7 +189,14 @@ export async function execute(
           "ask",
           uid,
           name,
-          { mode: w.mode, length: w.length, custom_prompt: w.prompt },
+          {
+            mode: w.mode,
+            length: w.length,
+            custom_prompt: w.mode === "custom" ? w.prompt : "",
+            ...(!summary && w.sources?.length
+              ? { sources: w.sources.map((x) => x.text) }
+              : {}),
+          },
           messages.map(({ role, content, image }) => ({
             role,
             content,
@@ -202,7 +223,7 @@ export async function execute(
           t.summaryTurns = t.messages.length;
           t.summaryFile = "";
           try {
-            await saveSummary(t);
+            await saveSummary(t, w);
           } catch (e) {
             toast(tr("总结保存失败 · ") + e.message);
           }

@@ -18,7 +18,7 @@ export function display(
   reader,
   s,
   source,
-  { navigate, openGraph, go, travel },
+  { navigate, openGraph, go, travel, startFromNotes },
 ) {
   const { key } = s,
     md = /\.md$/i.test(key);
@@ -31,6 +31,7 @@ export function display(
     ${s.forward.length ? button("nextDoc", "chevron-right", "下一篇文档") : ""}
     <strong class="grow truncate" title="${esc(key)}">${esc(key.split("/").at(-1))}</strong>
     ${md ? b("raw", s.raw ? "eye" : "code-2", s.raw ? tr("预览") : tr("原文"), "readerRaw") : ""}
+    ${button("askNote", "message-circle", "引用选区或当前笔记提问")}
     ${button("findInNote", "search", "文内查找  Ctrl F")}
     ${button("editNote", "file-pen-line", "编辑笔记")}
     ${button("copyDoc", "copy", "复制全文", "wideAction")}
@@ -72,6 +73,7 @@ export function display(
     links = $(".linkPanel"),
     menu = $(".docMenu");
   const active = () => article.isConnected && s.key === key;
+  $('[data-act="askNote"]').onmousedown = (e) => e.preventDefault();
   let headings = [],
     graph,
     loadId = 0;
@@ -282,6 +284,15 @@ export function display(
       case "findInNote":
         openFind();
         break;
+      case "askNote": {
+        const sel = window.getSelection();
+        const inside =
+          sel?.rangeCount &&
+          article.contains(sel.getRangeAt(0).commonAncestorContainer);
+        const part = inside ? sel.toString().trim() : "";
+        startFromNotes([key], part);
+        break;
+      }
       case "copyDoc":
         copy(source);
         break;

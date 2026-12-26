@@ -49,7 +49,11 @@ export function selectDocument(key, section = "", fromGraph = false) {
 }
 const basename = (k) => k.split("/").pop();
 const stem = (k) => basename(k).replace(/\.(md|txt)$/i, "");
-export function library(main, cfg, { openGraph, go, changePaths }) {
+export function library(
+  main,
+  cfg,
+  { openGraph, go, changePaths, startFromNotes },
+) {
   const s = state,
     id = ++version;
   if (innerWidth <= 1120 && !s.focus) s.panel = "";
@@ -200,6 +204,7 @@ export function library(main, cfg, { openGraph, go, changePaths }) {
       openGraph,
       go,
       travel,
+      startFromNotes,
     });
   }
   let timeout;
@@ -275,6 +280,7 @@ export function library(main, cfg, { openGraph, go, changePaths }) {
       catalogRows.select();
       return preview();
     }
+    if (a === "askMarked") return startFromNotes([...s.checked]);
     if (a === "all") {
       s.checked = s.checked.size ? new Set() : new Set(shown.map((f) => f.key));
       catalogRows.select();

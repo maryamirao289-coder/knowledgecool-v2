@@ -1,4 +1,48 @@
 const en = {
+  " 字": " characters",
+  原文不可用: "Source unavailable",
+  "请选择 1 至 5 篇非空笔记，合计不超过 12,000 字。":
+    "Select 1–5 non-empty notes, up to 12,000 characters in total.",
+  参考笔记: "Sources",
+  查看本次引用的原文: "Review the excerpts sent with your question",
+  引用快照: "Source excerpts",
+  "这份副本随当前会话保留，修改原文不会改变已引用的内容。":
+    "These excerpts belong to this conversation. Edits to the notes will not change them.",
+  地址无效: "Invalid address",
+  确认接收模型: "Confirm recipient",
+  "本次总结仅发送问答记录，其中可能包含引用的内容。":
+    "Summarization sends only this transcript. It may include facts from your notes.",
+  "将发送你的问题和以下摘录。此会话后续追问会再次发送这些摘录，切换接口或模型后会重新确认。":
+    "Your question and the excerpts below will be sent. Follow-ups include the same excerpts. Switching provider or model requires confirmation again.",
+  确认发送: "Confirm and send",
+  引用笔记提问: "Ask with notes",
+  "只发送你确认的摘录。编辑此处不会修改本地笔记。":
+    "Only approved excerpts are sent. Changes here do not edit the original notes.",
+  搜索文件名或标签: "Filter by file or tag",
+  带入提问: "Use excerpts",
+  移除全部引用: "Remove all sources",
+  没有找到笔记: "No notes found",
+  "显示前 80 项，请输入更具体的关键词。":
+    "Showing the first 80 results. Refine your search to see more.",
+  "从列表选择笔记，可同时引用 5 篇。": "Pick up to five notes from the list.",
+  仅保留选区: "Keep selection",
+  移除此篇: "Remove note",
+  "原文较长，仅载入前 12,000 字。可在阅读页选中需要的段落再引用。":
+    "Only the first 12,000 characters are loaded. Select a passage in the reader to use a different part.",
+  请先选中一段文字: "First highlight the passage to keep.",
+  引用笔记: "Add notes",
+  选择或编辑随问题发送的摘录:
+    "Select or edit excerpts to send with your question",
+  "接收模型有变化，请重新确认。":
+    "The recipient changed. Please confirm again.",
+  "此会话的草稿、图片、引用摘录和问答将以明文保存在本机，下次启动自动恢复。":
+    "Drafts, images, excerpts and answers in this conversation will be stored locally in plain text and restored on startup.",
+  "请先移除参考笔记，或新建会话。":
+    "Remove the sources or start a new conversation first.",
+  引用所选笔记提问: "Ask about selected notes",
+  引用选区或当前笔记提问: "Ask about this note or the selected passage",
+  "笔记不是有效的 UTF-8 文本，请先检查编码。":
+    "The note is not valid UTF-8. Check its encoding.",
   "正在保存，请稍候": "Saving, please wait",
   完整会话未写入磁盘: "Conversation could not be saved",
   重试保存: "Retry save",
