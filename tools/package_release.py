@@ -236,6 +236,11 @@ def verify_app():
     )
     if not ui_files or set(ui_files) != {k for k in files if k.startswith("ui-dist/")}:
         raise ValueError("Bundled UI is different from the production build")
+    # data: fonts are blocked by the desktop's content policy. Missing only
+    # one face can be hard to see unless a formula needs large delimiters.
+    for key in ui_files:
+        if key.endswith(".css") and b"data:font/" in (ROOT / key).read_bytes():
+            raise ValueError("Inline font blocked by the desktop content policy")
     for key in SAMPLES + ["assets/knowledge_base.ico"] + ui_files:
         if archive.extract(files[key]) != (ROOT / key).read_bytes():
             raise ValueError("Outdated binary resource: " + key)

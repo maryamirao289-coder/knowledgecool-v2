@@ -3,6 +3,9 @@ import { defineConfig } from "vite";
 export default defineConfig({
   build: {
     target: "es2022",
+    // Keep even small KaTeX faces on the local origin. The desktop content
+    // policy deliberately disallows data: fonts, including inline woff2.
+    assetsInlineLimit: 0,
     rollupOptions: {
       output: {
         manualChunks(id) {
