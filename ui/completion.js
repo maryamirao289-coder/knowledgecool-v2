@@ -14,17 +14,20 @@ export function insertLink(
   from = text.selectionStart,
   to = text.selectionEnd,
 ) {
-  const entry = wikiEntry(key);
+  replaceRange(text, from, to, wikiEntry(key));
+}
+
+export function replaceRange(text, from, to, entry) {
   text.focus();
   text.setSelectionRange(from, to);
   // Native insertion keeps the previous typing in the editor's undo stack.
-  if (!document.execCommand("insertText", false, entry)) {
+  if (!document.execCommand(entry ? "insertText" : "delete", false, entry)) {
     text.setRangeText(entry, from, to, "end");
     text.dispatchEvent(new Event("input", { bubbles: true }));
   }
 }
 
-function caret(text) {
+export function textMirror(text) {
   const mirror = document.createElement("div");
   const style = getComputedStyle(text);
   for (const attr of [
@@ -48,6 +51,10 @@ function caret(text) {
     visibility: "hidden",
     pointerEvents: "none",
   });
+  return mirror;
+}
+export function caret(text) {
+  const mirror = textMirror(text);
   const marker = document.createElement("span");
   marker.textContent = "|";
   mirror.append(text.value.slice(0, text.selectionStart), marker);

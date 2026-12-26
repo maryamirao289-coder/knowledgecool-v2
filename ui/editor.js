@@ -11,6 +11,7 @@ import {
   toast,
 } from "./view";
 import { tr } from "./lang";
+import { editActions, editPanel, bindEditing } from "./editbar";
 import { render, largeDocument } from "./markdown";
 import { pretty } from "./relations";
 import { completeRefs, insertLink } from "./completion";
@@ -58,8 +59,10 @@ export async function editor({
     <div class="row wrap editorTools">
       <div class="segment">${toggles.map(([v, icon, title]) => b("editorView", icon, title, "", title, v)).join("")}</div>
       <span class="grow"></span>
+      ${editActions()}
       ${b("insertRef", "link-2", tr("插入引用"), "soft")}
     </div>
+    ${editPanel()}
     <div class="row" id="refPicker" hidden>
       ${input("findNote", "", tr("搜索文档"))}
       ${select("refTarget", {}, "")}
@@ -141,6 +144,7 @@ export async function editor({
   }
   function switchMode(v) {
     mode = v;
+    enableEditing(isMd || asNew, mode === "preview");
     text.hidden = mode === "preview";
     preview.hidden = mode === "edit";
     add.disabled = !choices.length || mode === "preview" || (!isMd && !asNew);
@@ -162,6 +166,7 @@ export async function editor({
   }
   function close(e) {
     e?.preventDefault();
+    if (form.inert) return;
     if (!changed()) return dialog.close();
     discard.hidden = false;
     $('[data-act="keepEditing"]').focus();
@@ -169,6 +174,9 @@ export async function editor({
   const ac = new AbortController();
   const options = { signal: ac.signal };
   completeRefs(text, choices, () => !add.disabled, options);
+  const enableEditing = bindEditing(dialog, text, options, () => {
+    if (mode === "preview") switchMode(innerWidth >= 1080 ? "split" : "edit");
+  });
   dialog.addEventListener(
     "close",
     () => {
