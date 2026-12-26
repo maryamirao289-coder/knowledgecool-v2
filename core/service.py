@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 from . import archive, chat, examples, gateway, key_storage, media, metrics, sources
 from .pages import read_page
+from .search import Queries, Superseded
 from .storage import (
     PROVIDER_PRESETS,
     Library,
@@ -87,6 +88,7 @@ class Desktop:
         self._library = Library(self._cfg["output_dir"])
         self._lock = threading.RLock()
         self._files = threading.RLock()
+        self._queries = Queries()
         self._metrics_lock = threading.RLock()
         self._partial = {}
         self._active = {}
@@ -248,13 +250,28 @@ class Desktop:
             os.startfile(self._library.root)
         return self.config()
 
-    def suggest(self, query):
-        with self._files:
-            return self._library.suggest(query)
+    def cancel_search(self, ticket):
+        self._queries.stop(ticket)
 
-    def documents(self, query, refresh=False, scope="all"):
-        with self._files:
-            return self._library.scan(query, refresh=refresh, scope=scope)
+    def suggest(self, query, ticket=""):
+        try:
+            with self._queries.running(ticket) as check, self._files:
+                if check:
+                    check()
+                return self._library.suggest(query, check)
+        except Superseded:
+            return []
+
+    def documents(self, query, refresh=False, scope="all", ticket=""):
+        try:
+            with self._queries.running(ticket) as check, self._files:
+                if check:
+                    check()
+                return self._library.scan(
+                    query, refresh=refresh, scope=scope, check=check
+                )
+        except Superseded:
+            return {"files": [], "folders": [], "cancelled": True}
 
     def graph(self, refresh=False):
         with self._files:

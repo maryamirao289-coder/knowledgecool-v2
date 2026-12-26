@@ -79,6 +79,7 @@ def main():
             "config",
             "configure",
             "documents",
+            "cancel_search",
             "suggest",
             "read",
             "page",

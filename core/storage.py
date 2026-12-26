@@ -283,6 +283,7 @@ class Library:
         self.metadata = self.root / ".knowledge_base_meta.json"
         self.cache = {}
         self._cached_size = 0
+        self._doc_records = None
         self.handles = {}
         self._facts = {}
         self._snapshot = None
@@ -344,11 +345,24 @@ class Library:
             write_json(self.metadata, meta)
         return result
 
-    def _read_records(self):
-        """Fall back to text-only browsing. Mutations still require valid meta()."""
+    def _read_records(self, refresh=False):
+        """Hot searches reuse only note metadata. Mutations always read fresh meta()."""
         try:
-            return self.meta()["documents"], ""
+            stamp = (
+                _fingerprint(self.metadata.lstat()) if self.metadata.exists() else None
+            )
+            if (
+                stamp
+                and not refresh
+                and self._doc_records
+                and self._doc_records[0] == stamp
+            ):
+                return self._doc_records[1], ""
+            records = self.meta()["documents"]
+            self._doc_records = (stamp, records) if stamp else None
+            return records, ""
         except (ValueError, TypeError, OSError):
+            self._doc_records = None
             return (
                 {},
                 "无法读取标签和关联。原文仍可查看，请检查文档目录中的元数据文件。",
@@ -377,7 +391,7 @@ class Library:
             self._cached_size += len(text)
         return text, folded
 
-    def suggest(self, query):
+    def suggest(self, query, check=None):
         """Rank local titles and tags without opening any document bodies."""
         term = normalize(query)
         if not term or len(term) > 80:
@@ -385,6 +399,8 @@ class Library:
         meta, _ = self._read_records()
         matches = []
         for key, st in _inventory(self.root):
+            if check:
+                check()
             if st is None:
                 continue
             title = label(key)
@@ -407,7 +423,7 @@ class Library:
             {"key": key, "title": title} for _, _, key, title in sorted(matches)[:3]
         ]
 
-    def _match(self, key, labels, stamp, terms, scope, refresh, location):
+    def _match(self, key, labels, stamp, terms, scope, refresh, location, check):
         if scope in ("name", "tag"):
             target = key if scope == "name" else " ".join(labels)
             folded = target.casefold()
@@ -418,19 +434,23 @@ class Library:
             if stamp[1] > MAX_INDEX_BYTES:
                 if not required:
                     return ""
-                return match_file(self.root / key, required, terms, location)
+                return match_file(self.root / key, required, terms, location, check)
             text, folded = self._body(key, stamp, refresh)
             return match_text(text, folded, required, terms)
         except OSError:
             return None if required else ""
 
-    def scan(self, query="", records=None, refresh=False, scope="all"):
+    def scan(self, query="", records=None, refresh=False, scope="all", check=None):
         if scope not in SCOPES or not isinstance(query, str) or len(query) > 1024:
             raise ValueError("搜索内容过长或范围无效")
-        tags, warning = self._read_records() if records is None else (records, "")
+        tags, warning = (
+            self._read_records(refresh) if records is None else (records, "")
+        )
         files, folders, known = [], [], set()
         terms = list(dict.fromkeys(query.casefold().split()))
         for key, st in _inventory(self.root):
+            if check:
+                check()
             if st is None:
                 folders.append(key)
                 continue
@@ -450,7 +470,9 @@ class Library:
             if record.get("favorite") is True:
                 info["favorite"] = True
             if terms:
-                excerpt = self._match(key, labels, stamp, terms, scope, refresh, info)
+                excerpt = self._match(
+                    key, labels, stamp, terms, scope, refresh, info, check
+                )
                 if excerpt is None:
                     continue
                 info["excerpt"] = excerpt
@@ -458,6 +480,8 @@ class Library:
                     rank(key, labels, " ".join(terms)) if scope == "all" else 0
                 )
             files.append(info)
+        if check:
+            check()
         for key in self.cache.keys() - known:
             self._cached_size -= len(self.cache.pop(key)[1])
         return {
@@ -467,7 +491,7 @@ class Library:
         }
 
     def graph(self, refresh=False):
-        records, warning = self._read_records()
+        records, warning = self._read_records(refresh)
         result = self.scan(records=records)
         if warning:
             result["warning"] = warning

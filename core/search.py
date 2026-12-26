@@ -1,9 +1,61 @@
 """Full-text matching with bounded reads and case-fold aware excerpts."""
 
+import threading
+from collections import deque
+from contextlib import contextmanager
+
 from .graph import label
 
 CHUNK = 64 * 1024
 SCOPES = ("all", "name", "tag", "body")
+
+
+class Superseded(Exception):
+    """The reader switched away or the query was replaced."""
+
+
+class Queries:
+    """Short-lived tokens allow cancellation even while the files lock is held."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._active = {}
+        self._early = deque(maxlen=64)
+
+    def stop(self, ticket):
+        if not isinstance(ticket, str) or not 1 <= len(ticket) <= 64:
+            return
+        with self._lock:
+            if event := self._active.get(ticket):
+                event.set()
+            elif ticket not in self._early:
+                # WebView may dispatch the cancel callback before the search.
+                self._early.append(ticket)
+
+    @contextmanager
+    def running(self, ticket):
+        if not ticket:
+            yield None
+            return
+        if not isinstance(ticket, str) or len(ticket) > 64:
+            raise ValueError("Invalid query identifier")
+        with self._lock:
+            if ticket in self._early:
+                self._early.remove(ticket)
+                raise Superseded
+            if ticket in self._active:
+                raise Superseded
+            self._active[ticket] = event = threading.Event()
+
+        def check():
+            if event.is_set():
+                raise Superseded
+
+        try:
+            yield check
+        finally:
+            with self._lock:
+                self._active.pop(ticket, None)
 
 
 def _original_index(text, folded, offset):
@@ -39,7 +91,7 @@ def match_text(text, folded, required, terms):
     return _snippet(text, folded, offset) if offset >= 0 else ""
 
 
-def match_file(path, required, terms, location=None):
+def match_file(path, required, terms, location=None, check=None):
     """Keep overlap for split matches and enough context for the first hit."""
     missing = set(required)
     keep = max(map(len, terms)) + 96
@@ -51,6 +103,8 @@ def match_file(path, required, terms, location=None):
         "r", encoding="utf-8", errors="surrogateescape", newline=""
     ) as stream:
         while True:
+            if check:
+                check()
             block = stream.read(CHUNK)
             if not block:
                 break

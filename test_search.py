@@ -2,11 +2,14 @@
 
 import tracemalloc
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from unittest.mock import patch
 
-from core.search import CHUNK, match_text
+from core.search import CHUNK, Queries, Superseded, match_file, match_text
+from core.service import Desktop
 from core.storage import Library
 
 
@@ -73,6 +76,78 @@ class CatalogTests(unittest.TestCase):
     def test_snippet_uses_original_character_offsets(self):
         text = "ß" * 100 + "唯一命中" + "..." * 100
         self.assertIn("唯一命中", match_text(text, text.casefold(), [], ["唯一命中"]))
+
+    def test_cancel_during_blocked_read_releases_file_lock_without_partial_results(
+        self,
+    ):
+        api = Desktop(self.root / "prefs", lambda: self.root)
+        api._library = self.lib
+        self.lib.scan("PID")
+        known = set(self.lib.cache)
+        started, release = Event(), Event()
+        original = self.lib._body
+        visited = []
+
+        def slow(*args):
+            visited.append(args[0])
+            started.set()
+            self.assertTrue(release.wait(3))
+            return original(*args)
+
+        with (
+            patch.object(self.lib, "_body", side_effect=slow),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            pending = pool.submit(api.documents, "PID", True, "all", "old")
+            try:
+                self.assertTrue(started.wait(3))
+                other = pool.submit(api.documents, "PID", False, "name", "new")
+                api.cancel_search("old")
+            finally:
+                release.set()
+            result = pending.result(5)
+            self.assertTrue(result["cancelled"])
+            self.assertEqual(result["files"], [])
+            self.assertEqual(len(other.result(5)["files"]), 2)
+        self.assertEqual(len(visited), 1)
+        self.assertEqual(set(self.lib.cache), known)
+        api.cancel_search("early")
+        self.assertFalse(api.suggest("PID", "early"))
+        self.assertTrue(api.suggest("PID"))
+        self.assertFalse(api._queries._active)
+
+    def test_long_reads_check_for_cancellation_between_chunks(self):
+        path = self.root / "test.md"
+        path.write_text("a" * (10 * CHUNK) + "end", encoding="utf-8")
+        queries = Queries()
+        with queries.running("document") as check:
+            calls = []
+
+            def probe():
+                calls.append(None)
+                if len(calls) == 2:
+                    queries.stop("document")
+                check()
+
+            with self.assertRaises(Superseded):
+                match_file(path, ["end"], ["end"], check=probe)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("end", match_file(path, ["end"], ["end"]))
+
+    def test_metadata_cache_is_read_only_refreshable_and_tracks_atomic_changes(self):
+        with patch.object(self.lib, "meta", wraps=self.lib.meta) as read:
+            self.lib.scan("电源")
+            self.lib.suggest("PID")
+            self.lib.graph()
+            self.assertEqual(read.call_count, 1)
+            self.lib.scan(refresh=True)
+            self.assertEqual(read.call_count, 2)
+            Library(self.root).change("tags", ["电源.txt"], "功耗")
+            self.assertEqual(self.lib.suggest("功耗")[0]["key"], "电源.txt")
+            self.assertEqual(read.call_count, 3)
+            self.lib.metadata.write_text("{", encoding="utf8")
+            self.assertIn("warning", self.lib.scan())
+            self.assertEqual(self.lib.suggest("功耗"), [])
 
     def test_favorite_preserves_tags_links_moves_and_body(self):
         a, b = "电机.md", "电源.txt"

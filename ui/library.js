@@ -1,3 +1,4 @@
+import { querySlot } from "./queries";
 import { tr, english } from "./lang";
 import {
   api,
@@ -85,6 +86,7 @@ export function library(
   const starBtn = $("[data-act=onlyFavorites]");
   starBtn.setAttribute("aria-pressed", String(s.stars));
   const catalogRows = catalogList($("#documents"), s);
+  const searches = querySlot(window.pywebview.api);
   let handleReader,
     data,
     shown,
@@ -127,7 +129,7 @@ export function library(
     let d;
     catalog.classList.add("searching");
     try {
-      d = await api("documents", s.query, force, s.scope);
+      d = await searches.run("documents", s.query, force, s.scope);
     } catch (err) {
       if (!current() || seq !== request) return;
       catalog.classList.remove("searching");
@@ -260,7 +262,8 @@ export function library(
     });
   }
   let timeout;
-  $("#search").oninput = (e) => {
+  function queryChanged(e) {
+    searches.cancel();
     s.query = e.target.value;
     if (s.sort === "match") s.reselect = true;
     ++request;
@@ -268,10 +271,13 @@ export function library(
     s.checked.clear();
     if (shown) bulk();
     clearTimeout(timeout);
-    timeout = setTimeout(() => {
-      if (current()) refresh();
-    }, 210);
-  };
+    if (!e.isComposing)
+      timeout = setTimeout(() => {
+        if (current()) refresh();
+      }, 210);
+  }
+  $("#search").oninput = queryChanged;
+  $("#search").oncompositionend = queryChanged;
   $("#search").onkeydown = (e) => {
     if (e.isComposing) return;
     if (e.key === "Enter") {
@@ -455,6 +461,7 @@ export function library(
   refresh();
   return () => {
     clearTimeout(timeout);
+    searches.cancel();
     catalogRows.destroy();
   };
 }

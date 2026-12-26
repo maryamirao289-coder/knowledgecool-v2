@@ -1,4 +1,5 @@
-import { $, api, esc, i, icons, button as b } from "./view";
+import { querySlot } from "./queries";
+import { $, esc, i, icons, button as b } from "./view";
 import { tr } from "./lang";
 
 // Only consult local filenames and tags. Never copy note content into a prompt.
@@ -7,10 +8,12 @@ export function suggestions(enabled, open, search) {
     list = $("#quickNotes"),
     examples = $("#ideas");
   if (!enabled || !window.pywebview.api.suggest) return;
+  const lookups = querySlot(window.pywebview.api);
   let timer,
     sequence = 0;
   const refresh = () => {
     clearTimeout(timer);
+    lookups.cancel();
     const ticket = ++sequence;
     list.hidden = true;
     examples.hidden = false;
@@ -20,7 +23,7 @@ export function suggestions(enabled, open, search) {
       if (!input.isConnected) return;
       let items;
       try {
-        items = await api("suggest", q);
+        items = await lookups.run("suggest", q);
       } catch {
         return;
       } // A missing or offline library must not block sending.
@@ -41,6 +44,7 @@ export function suggestions(enabled, open, search) {
     if (!e.isComposing) refresh();
     else {
       clearTimeout(timer);
+      lookups.cancel();
       sequence++;
     }
   });
@@ -48,6 +52,7 @@ export function suggestions(enabled, open, search) {
   refresh();
   return () => {
     clearTimeout(timer);
+    lookups.cancel();
     sequence++;
   };
 }
