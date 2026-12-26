@@ -1,4 +1,35 @@
 const en = {
+  会话分支: "Conversation branches",
+  "从任意回答创建临时分支，保留到该轮的对话，或改写当轮问题。侧栏的搜索可跨会话定位回答。":
+    "Branch from any answer to continue or revise a question. Use sidebar search to jump across open chats.",
+  分支: "Branch",
+  查找会话: "Search chats",
+  重命名会话: "Rename chat",
+  会话名称: "Chat name",
+  "留空恢复原题。名称只在侧栏显示，不改变模型上下文或导出标题。":
+    "Clear to use the initial question. This sidebar name does not change the prompt or exported title.",
+  从这里开始新会话: "Branch from here",
+  从这条回答继续: "Continue from this answer",
+  保留问答轮数: "Turns retained",
+  改写这轮问题: "Edit this question",
+  原问题放入输入框: "Original question becomes your draft",
+  "新会话沿用当前模型，默认临时、关闭自动保存。创建时不请求模型，原会话和文件保持不变。":
+    "The temporary branch uses your current model with autosave off. Creating it sends no request and leaves the original chat and files intact.",
+  "随会话复制图片或笔记摘录，发送时会一并提交。":
+    "Attached images or excerpts are copied and will be sent when you submit.",
+  创建分支: "Create branch",
+  回答: "Answer",
+  草稿: "Draft",
+  追问草稿: "Follow-up draft",
+  "搜索已打开会话中的问题、回答和总结":
+    "Search questions, answers and summaries in open chats",
+  "↑ ↓ 选择 · Enter 跳转": "↑ ↓ Select · Enter to jump",
+  匹配结果: "Results",
+  "仅显示前 80 条，请缩小搜索范围":
+    "Showing the first 80 results. Refine your search.",
+  当前打开的会话中没有匹配内容: "No matches in your open chats",
+  继承问答轮数: "Inherited turns",
+  用量仅统计分支创建后的请求: "Usage covers requests made in this branch only",
   "导出 CSV": "Export CSV",
   导出全部符合筛选条件的请求记录: "Export all matching request records",
   上一页: "Previous page",

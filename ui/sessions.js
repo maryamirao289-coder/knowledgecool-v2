@@ -1,38 +1,8 @@
 import { tr } from "./lang";
 import { api, toast } from "./view";
-export function thread(question) {
-  return {
-    question,
-    messages: [],
-    draft: "",
-    pending: "",
-    error: "",
-    usage: 0,
-    estimate: false,
-    handle: crypto.randomUUID(),
-    partial: "",
-    interrupted: "",
-  };
-}
-export function workspace() {
-  return {
-    uid: crypto.randomUUID(),
-    mode: "keyword",
-    length: "medium",
-    draft: "",
-    prompt: "",
-    batch: false,
-    sources: [],
-    save: false,
-    fmt: "md",
-    items: [],
-    index: 0,
-    running: false,
-  };
-}
-export const active = (w) => w.items[w.index];
+export { thread, workspace, active } from "./branches";
 export const title = (w) =>
-  w.items[0]?.question || w.draft.trim() || tr("新会话");
+  w.label || w.items[0]?.question || w.draft.trim() || tr("新会话");
 export function splitQuestions(text) {
   return text
     .split(/\r?\n/)

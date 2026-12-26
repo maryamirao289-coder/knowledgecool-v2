@@ -321,6 +321,7 @@ class Desktop:
                             isinstance(pin.get(key, ""), str)
                             for key in (
                                 "draft",
+                                "label",
                                 "profile",
                                 "prompt",
                                 "promptName",

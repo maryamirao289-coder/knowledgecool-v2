@@ -168,7 +168,7 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
         ? `<div class="question">${esc(m.content)}</div>`
         : `<div class="answerMeta row">${i("sparkles")}<strong class="truncate">${esc(m.model)}</strong>
        <small>${m.seconds != null ? esc(m.seconds) + tr(" 秒") + " · " : ""}${m.usage?.estimated ? "≈" : ""}${num(m.usage?.total)} Token</small>
-       <span class="grow"></span>${b("copy", "copy", tr("复制"), "", tr("复制回答"), j)}
+       <span class="grow"></span>${b("branch", "git-branch", tr("分支"), "", tr("从这里开始新会话"), j)}${b("copy", "copy", tr("复制"), "", tr("复制回答"), j)}
      </div><article data-index="${j}"></article>`,
     )
     .join("");
@@ -200,6 +200,7 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
     </div>
     ${batchActions}
     <div class="scroll" id="reading"><div class="paper">
+      ${w.originDepth != null ? `<div class="branchNotice row wrap">${i("git-branch")}${tr("继承问答轮数")} · ${w.originDepth} <span>${tr("用量仅统计分支创建后的请求")}</span></div>` : ""}
       ${sourceStrip(w.sources)}
       ${w.image ? `<button class="photoPreview" data-act="viewImage" title="${tr("查看发送的图片")}"><img class="attachment" alt="${tr("提问图片")}" src="${esc(w.image)}"></button>` : ""}
       ${answers}${summary}

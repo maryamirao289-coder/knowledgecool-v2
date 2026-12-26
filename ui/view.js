@@ -2,6 +2,7 @@ import { tr } from "./lang";
 import {
   createIcons,
   BookOpen,
+  GitBranch,
   Layers,
   Plus,
   Library,
@@ -84,6 +85,7 @@ import {
 } from "lucide";
 const symbols = {
   BookOpen,
+  GitBranch,
   Layers,
   Plus,
   Library,

@@ -7,6 +7,7 @@ import {
   illustrate,
   wallpaper,
 } from "./extras";
+import { forkChat, renameChat, findChat, revealChat } from "./history";
 import { createPinStore } from "./pins";
 import { tr, setLanguage, english } from "./lang";
 import "./style.css";
@@ -155,8 +156,8 @@ function sidebar() {
  ]
    .map(([p, icon, label]) => b(p, icon, label, p === page ? "selected" : ""))
    .join("")}</nav>
- <div class="minor row">${tr("会话")} <span class="grow"></span>${sessions.length} / 10</div>
- <div class="history grow">${sessions.map((s, j) => `<div class="row ${w === s && page === "home" ? "current" : ""}"><button class="grow" data-act="session" data-val="${j}">${i(s.running ? "loader-circle" : s.batch ? "files" : "message-circle")}<span class="truncate">${esc(title(s))}<small class="kind">${tr(s.pinned ? "常驻" : "临时")}</small></span></button>${b("pin", "pin", "", s.pinned ? "icon pinned" : "icon", s.pinned ? tr("取消常驻并删除本地副本") : tr("常驻会话，保存在本机"), j)}${b("close", "x", "", "icon", tr("关闭会话"), j)}</div>`).join("")}</div>
+ <div class="minor row">${tr("会话")} <small>${sessions.length} / 10</small><span class="grow"></span>${b("findChat", "search", "", "icon", tr("查找会话") + "  Ctrl Shift F")}${b("renameChat", "pencil", "", "icon", tr("重命名会话") + "  F2")}</div>
+ <div class="history grow">${sessions.map((s, j) => `<div class="row ${w === s && page === "home" ? "current" : ""}"><button class="grow" title="${esc(title(s).slice(0, 210))}" data-act="session" data-val="${j}">${i(s.running ? "loader-circle" : s.batch ? "files" : s.originDepth != null ? "git-branch" : "message-circle")}<span class="truncate">${esc(title(s).slice(0, 140))}<small class="kind">${tr(s.pinned ? "常驻" : "临时")}</small></span></button>${b("pin", "pin", "", s.pinned ? "icon pinned" : "icon", s.pinned ? tr("取消常驻并删除本地副本") : tr("常驻会话，保存在本机"), j)}${b("close", "x", "", "icon", tr("关闭会话"), j)}</div>`).join("")}</div>
  <footer>${b("directory", "folder-open", tr("打开保存位置"))}${b("settings", "settings", tr("模型管理"))}</footer>`;
   icons();
 }
@@ -456,6 +457,33 @@ function close(s) {
 }
 async function act(a, v) {
   if (["home", "library", "graph", "console"].includes(a)) return go(a);
+  if (a === "findChat")
+    return findChat([w, ...sessions.filter((s) => s !== w)], (hit, term) => {
+      persist(w);
+      w = hit.chat;
+      if (w.items[hit.index]) w.index = hit.index;
+      page = "home";
+      draw();
+      requestAnimationFrame(() => {
+        if (w === hit.chat && page === "home") revealChat(hit, term);
+      });
+    });
+  if (a === "renameChat")
+    return renameChat(v === "" || v == null ? w : sessions[v], async (chat) => {
+      await persist(chat);
+      sidebar();
+    });
+  if (a === "branch" && page === "home") {
+    if (sessions.length >= 10)
+      return toast(tr("已暂存 10 个会话，请先关闭一个"));
+    return forkChat(w, Number(v), (child) => {
+      persist(w);
+      w = child;
+      sessions.unshift(w);
+      draw();
+      requestAnimationFrame(() => $("#follow,#draft")?.focus());
+    });
+  }
   if (a === "finder") return findNote(openDocument, searchNotes);
   if (a === "help") return help();
   if (a === "settings")
@@ -762,8 +790,26 @@ document.onclick = (e) => {
   if (button && !button.closest("dialog"))
     act(button.dataset.act, button.dataset.val);
 };
+$("#side").oncontextmenu = (e) => {
+  const row = e.target.closest("[data-act=session]");
+  if (!row || $("dialog").open) return;
+  e.preventDefault();
+  act("renameChat", row.dataset.val);
+};
 document.onkeydown = (e) => {
   if ($("dialog").open || e.isComposing) return;
+  if (e.key === "F2" && page === "home" && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    return act("renameChat");
+  }
+  if (
+    e.ctrlKey &&
+    (e.shiftKey || (page === "home" && w.items.length)) &&
+    e.key.toLowerCase() === "f"
+  ) {
+    e.preventDefault();
+    return act("findChat");
+  }
   if (e.key === "F1") {
     e.preventDefault();
     return help();
