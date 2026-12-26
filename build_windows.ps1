@@ -19,7 +19,8 @@ try {
     $binary = Get-Item -LiteralPath ".\dist\knowledge_base.exe"
     if ($binary.VersionInfo.ProductVersion -ne $version) { throw "Unexpected EXE version" }
     $test = Start-Process -FilePath ".\dist\knowledge_base.exe" -ArgumentList '--ui-self-test' -PassThru -WindowStyle Hidden
-    if (-not $test.WaitForExit(45000) -or $test.ExitCode -ne 0) { throw "EXE self-test failed" }
+    # WebView2 subprocesses can retain file handles after closing the UI.
+    if (-not $test.WaitForExit(180000) -or $test.ExitCode -ne 0) { throw "EXE self-test failed" }
     $appExeName = -join [char[]](0x77e5,0x8bc6,0x5e93,0x2e,0x65,0x78,0x65)
     $destination = Join-Path $PSScriptRoot $appExeName
     $stage = Join-Path $PSScriptRoot ("candidate-" + [guid]::NewGuid().ToString("N") + ".tmp")

@@ -18,6 +18,10 @@ await workspaceTests(async ({ page, click, rpc, shot, errors }) => {
     await page.waitForSelector(".studyEmpty");
     await click("newCard");
     await page.fill("#cardFront", "舍弃测试");
+    assert.equal(
+      await page.evaluate(() => window.prepareExit(true)),
+      "editing",
+    );
     await page.keyboard.press("Escape");
     await click("cardLeave");
     assert.equal((await list()).length, 0);

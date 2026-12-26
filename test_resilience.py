@@ -14,6 +14,17 @@ from core.storage import Library, write_json
 
 
 class ResilienceTests(unittest.TestCase):
+    def test_exit_prompt_combines_and_deduplicates_warnings(self):
+        from knowledge_base import exit_prompt
+
+        self.assertEqual(exit_prompt("ready"), "")
+        message = exit_prompt("temporary|editing|busy", True)
+        for word in ("未保存的编辑", "计费", "手动复制", "仍要退出吗"):
+            self.assertEqual(message.count(word), 1)
+        self.assertIn("billed", exit_prompt("ready", True, True))
+        self.assertIn("drafts", exit_prompt("unknown", False, True))
+        self.assertIn("未能确认", exit_prompt(None))
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

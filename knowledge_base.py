@@ -13,7 +13,7 @@ from core.storage import app_data_dir
 
 
 @contextmanager
-def webview_profile():
+def webview_profile(testing=False):
     """Use a private, single-use folder. WebView2 can release files after close."""
     profile = tempfile.TemporaryDirectory(prefix="KnowledgeCool-webview-")
     try:
@@ -21,14 +21,54 @@ def webview_profile():
     finally:
         # pywebview removes its profile before returning. On Windows that may
         # race a browser subprocess. Retry only our own TemporaryDirectory.
-        for delay in (0, 0.08, 0.2, 0.45, 0.8, 1.5):
+        # Some Windows installs keep Crashpad handles open even after the
+        # browser itself exits. Give release validation a longer grace period.
+        retries = (0, 0.08, 0.2, 0.45, 0.8, 1.5) + (2,) * (60 if testing else 4)
+        for delay in retries:
             if delay:
                 threading.Event().wait(delay)
             try:
                 profile.cleanup()
                 break
-            except OSError:
+            except OSError as error:
+                if testing and sys.stdout is not None and not delay:
+                    print("Self-test retrying cleanup", error, flush=True)
                 continue
+
+
+_EXIT_NOTICES = {
+    "editing": (
+        "还有未保存的编辑，退出会放弃这些更改。",
+        "Unsaved edits will be discarded.",
+    ),
+    "busy": (
+        "生成中的请求将中止。已发出的请求可能仍会计费。",
+        "Active requests will stop. Submitted requests may still be billed.",
+    ),
+    "temporary": (
+        "退出会清除未保存的会话内容。可先导出或常驻会话，中断的片段请手动复制。",
+        "Unsaved chat content will be lost. Export or pin chats first and copy any interrupted replies manually.",
+    ),
+    "failed": (
+        "未能确认所有草稿都已保存。",
+        "Some drafts may not have been saved.",
+    ),
+}
+
+
+def exit_prompt(status, busy=False, english=False):
+    """Combine simultaneous risks into a single, explicit native decision."""
+    flags = set(status.split("|")) if isinstance(status, str) else {"failed"}
+    if flags - (_EXIT_NOTICES.keys() | {"ready"}):
+        flags.add("failed")
+    if busy:
+        flags.add("busy")
+    notices = [
+        pair[int(english)] for key, pair in _EXIT_NOTICES.items() if key in flags
+    ]
+    if not notices:
+        return ""
+    return "\n\n".join(notices + ["Exit anyway?" if english else "仍要退出吗？"])
 
 
 def run(data, testing=False):
@@ -88,6 +128,11 @@ def run(data, testing=False):
         height=880,
         min_size=(860, 610),
         maximized=not testing,
+        # WebView2 can defer loading a hidden window. Run the isolated
+        # self-test off-screen without taking keyboard focus.
+        x=-5000 if testing else None,
+        y=-5000 if testing else None,
+        focus=not testing,
         background_color="#f6f8fd",
         zoomable=True,
         text_select=True,
@@ -97,15 +142,20 @@ def run(data, testing=False):
 
     def check():
         def until(condition):
+            if sys.stdout is not None:
+                print("Self-test waiting for", condition, flush=True)
             for _ in range(80):
                 if window.evaluate_js(condition):
                     return
                 threading.Event().wait(0.12)
             raise RuntimeError(f"Desktop self-test timed out: {condition}")
 
+        def click(action):
+            window.run_js(f"document.querySelector('[data-act={action}]').click()")
+
         try:
             until("document.body.dataset.ready === 'true'")
-            window.run_js("document.querySelector('[data-act=library]').click()")
+            click("library")
             until("!!document.querySelector('[data-act=doc][data-val^=PWM]')")
             window.run_js(
                 "document.querySelector('[data-act=doc][data-val^=PWM]').click()"
@@ -113,18 +163,38 @@ def run(data, testing=False):
             until(
                 "document.querySelectorAll('article .katex').length === 2 && !!document.querySelector('[data-act=jump]')"
             )
+            click("noteCard")
+            until("!!document.querySelector('#cardBack')")
+            window.run_js("document.querySelector('dialog footer .primary').click()")
+            until("!document.querySelector('dialog').open")
+            click("study")
+            until("!!document.querySelector('#studyFront')")
+            click("showBack")
+            until("document.querySelectorAll('#studyBack .katex').length === 2")
+            click("gradeCard")
+            until("!!document.querySelector('[data-act=undoGrade]')")
+            click("undoGrade")
+            until("document.querySelectorAll('#studyBack .katex').length === 2")
+            click("cardSource")
+            until("!!document.querySelector('article .noteLink')")
             window.run_js("document.querySelector('article .noteLink').click()")
             until("document.querySelector('article h1')?.textContent === 'LED'")
-            window.run_js("document.querySelector('[data-act=graph]').click()")
+            click("graph")
             until("document.querySelector('#map')?.dataset.layout === 'ready'")
             until("document.querySelector('.mapStatus')?.innerText.includes('2 ')")
-            window.run_js("document.querySelector('[data-act=mapExport]').click()")
+            window.run_js("""
+                const color = document.getElementById("colorNotes")
+                color.value = "folder"
+                color.dispatchEvent(new Event("change", { bubbles: true }))
+            """)
+            until("!!document.querySelector('.groupLegend button')")
+            click("mapExport")
             until(
                 "document.querySelector('#toast')?.textContent.includes('test-map.png')"
             )
             if not (data / "test-map.png").read_bytes().startswith(b"\x89PNG"):
                 raise RuntimeError("Invalid graph image")
-            window.run_js("document.querySelector('[data-act=exampleNotes]').click()")
+            click("exampleNotes")
             until("document.querySelector('dialog')?.open")
             window.run_js("document.querySelector('dialog footer .primary').click()")
             until("document.querySelector('article h1')?.innerText.includes('一盏灯')")
@@ -134,7 +204,7 @@ def run(data, testing=False):
             )
             if len(api.documents("")["files"]) != 10:
                 raise RuntimeError("Missing bundled example notes")
-            window.run_js("document.querySelector('[data-act=console]').click()")
+            click("console")
             until("!!document.querySelector('#recentUsage .empty')")
             window.run_js("""
                 document.querySelector('[data-act=home]').click()
@@ -168,7 +238,7 @@ def run(data, testing=False):
         def request_flush():
             try:
                 window.evaluate_js(
-                    "window.prepareExit ? window.prepareExit() : Promise.resolve('ready')",
+                    "window.prepareExit ? window.prepareExit(true) : Promise.resolve('ready')",
                     callback=received,
                 )
             except (OSError, RuntimeError, webview.WebViewException):
@@ -178,6 +248,8 @@ def run(data, testing=False):
             threading.Thread(target=request_flush, daemon=True).start()
             done.wait(6)
             status = result[0] if result else "failed"
+            if testing and sys.stdout is not None:
+                print("Self-test close", status, flush=True)
             if testing and status != "ready":
                 ok.clear()
                 approved.set()
@@ -186,33 +258,9 @@ def run(data, testing=False):
             if status == "saving":
                 return
             english = api._cfg.get("language") == "en"
-            prompts = {
-                "editing": (
-                    "笔记还有未保存的更改。放弃更改并退出吗？",
-                    "Discard unsaved note edits and exit?",
-                ),
-                "busy": (
-                    "有请求正在进行。停止后退出吗？已发送的请求可能仍会计费。",
-                    "Stop running requests and exit? Submitted requests may still be billed.",
-                ),
-                "temporary": (
-                    "还有未保存的会话内容，退出后会清除。要继续退出吗？\n\n选择「否」返回，可导出或常驻会话。中断的回答片段仅能手动复制。",
-                    "Unsaved chat content will be lost. Exit anyway?\n\nChoose No to export or pin a chat. Copy incomplete replies manually.",
-                ),
-                "failed": (
-                    "未能确认草稿已保存。仍要退出吗？",
-                    "Could not confirm your drafts were saved. Exit anyway?",
-                ),
-            }
-            messages = []
-            if status not in ("ready", "busy", "editing", "temporary"):
-                status = "failed"
-            if status in prompts:
-                messages.append(prompts[status][english])
-            if api._busy() and status != "busy":
-                messages.append(prompts["busy"][english])
-            if messages and not window.create_confirmation_dialog(
-                "Knowledge" if english else "知识库", "\n".join(messages)
+            prompt = exit_prompt(status, api._busy(), english)
+            if prompt and not window.create_confirmation_dialog(
+                "Knowledge" if english else "知识库", prompt
             ):
                 return
             approved.set()
@@ -251,21 +299,27 @@ def run(data, testing=False):
         )
         window.events.loaded += check
     window.events.closing += on_close
-    with webview_profile() as browser_data:
+    with webview_profile(testing) as browser_data:
         webview.start(
             gui="edgechromium",
             storage_path=browser_data,
             private_mode=True,
             icon=str(root / "assets" / "knowledge_base.ico"),
         )
-    if testing and (
-        not ok.is_set()
-        or not approved.is_set()
-        or Path(browser_data).exists()
-        or not api.pins()
-        or api.pins()[0].get("draft") != "PWM · 退出前的最后一个字"
-    ):
-        raise SystemExit(1)
+    if testing:
+        pins = api.pins()
+        checks = {
+            "workflows": ok.is_set(),
+            "exit": approved.is_set(),
+            "last_pin": bool(
+                pins and pins[0].get("draft") == "PWM · 退出前的最后一个字"
+            ),
+            "profile_cleanup": not Path(browser_data).exists(),
+        }
+        if sys.stdout is not None:
+            print("Native checks", checks, flush=True)
+        if not all(checks.values()):
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

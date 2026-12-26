@@ -36,6 +36,7 @@ export function pageHeading(page) {
   return `${control()}<strong>${pageName(page)}</strong>`;
 }
 let preference = Promise.resolve();
+export const flushNavigation = () => preference;
 export function toggleSidebar() {
   configureNavigation({ compact_sidebar: !compact });
   const previous = $("#bar [data-act=sidebar]"),

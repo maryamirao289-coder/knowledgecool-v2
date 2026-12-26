@@ -52,6 +52,7 @@ import "./conversation.css";
 import { mountains } from "./art";
 import {
   configureNavigation,
+  flushNavigation,
   navigation,
   pageHeading,
   toggleSidebar,
@@ -921,23 +922,32 @@ async function removePin(session) {
     throw err;
   }
 }
-window.prepareExit = async () => {
+window.prepareExit = async (all = false) => {
   const dialog = $("dialog");
-  if (
+  const writing = () =>
     sessions.some(saving) ||
-    (dialog.open && dialog.querySelector("form")?.inert)
-  )
-    return "saving";
-  const editing = dialog.open && dialog.hasUnsavedChanges?.();
-  clearTimeout(draftTimer);
-  try {
-    await Promise.all([flushPins(sessions), settingsWrite]);
-    if (editing) return "editing";
-    if (sessions.some((s) => s.running)) return "busy";
-    return needsExitWarning(sessions, cfg) ? "temporary" : "ready";
-  } catch {
-    return "failed";
+    (dialog.open && dialog.querySelector("form")?.inert);
+  // Give in-flight local writes a short grace period on a native close.
+  // Never tear down a half-written export or an import dialog.
+  if (all && writing()) {
+    toast(tr("正在保存，请稍候"));
+    const deadline = performance.now() + 2000;
+    while (writing() && performance.now() < deadline)
+      await new Promise((done) => setTimeout(done, 60));
   }
+  if (writing()) return "saving";
+  clearTimeout(draftTimer);
+  const status = [];
+  try {
+    await Promise.all([flushPins(sessions), settingsWrite, flushNavigation()]);
+  } catch {
+    status.push("failed");
+  }
+  if (writing()) return "saving";
+  if (dialog.open && dialog.hasUnsavedChanges?.()) status.push("editing");
+  if (sessions.some((s) => s.running)) status.push("busy");
+  if (needsExitWarning(sessions, cfg)) status.push("temporary");
+  return (all ? status.join("|") : status[0]) || "ready";
 };
 document.addEventListener("input", (e) => {
   if (["draft", "follow", "prompt"].includes(e.target.id) && w.pinned) {

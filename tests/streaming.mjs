@@ -37,6 +37,10 @@ await workspaceTests(async ({ page, click, errors, rpc, shot }) => {
   await page.fill("#draft", "PWM 占空比与频率");
   await click("send");
   await page.waitForFunction(() => !!window.done);
+  assert.equal(
+    await page.evaluate(() => window.prepareExit(true)),
+    "busy|temporary",
+  );
   await append(
     "## 一、周期与频率\n\n一个 PWM 周期由高电平和低电平组成。设高电平时间为 \\(t_{on}\\)，低电平时间为 \\(t_{off}\\)。\n\n\\[\nf=\\frac{1}{T}\n",
   );
