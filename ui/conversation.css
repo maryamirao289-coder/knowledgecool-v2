@@ -54,6 +54,18 @@
   gap: 5px;
   margin-top: 14px;
 }
+.retrySave {
+  width: 100%;
+  padding: 10px 14px;
+  color: var(--red);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.retrySave button {
+  margin-left: auto;
+}
 .savedNote {
   padding: 5px 9px;
   color: var(--active);

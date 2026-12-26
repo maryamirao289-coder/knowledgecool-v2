@@ -7,8 +7,9 @@ export function hasUnsavedChat(session, templates = {}) {
     session.prompt !== templates[session.promptName]
   )
     return true;
-  if (!session.items.length)
-    return Boolean(session.draft?.trim() || session.image);
+  // Text exports never include the original image.
+  if (session.image) return true;
+  if (!session.items.length) return Boolean(session.draft?.trim());
   return session.items.some((t) =>
     Boolean(
       t.draft?.trim() ||

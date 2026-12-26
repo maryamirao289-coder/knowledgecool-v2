@@ -42,7 +42,24 @@ export function splitQuestions(text) {
     )
     .filter(Boolean);
 }
-export async function exportItem(w, t, mode, auto = false, quiet = false) {
+// Guard writes across page changes. A double click should never produce two
+// local files, and the destination must stay fixed until a write completes.
+const writes = new WeakSet();
+export const saving = (session) =>
+  session.items.some((item) => writes.has(item));
+async function write(item, task) {
+  if (writes.has(item)) throw Error(tr("正在保存，请稍候"));
+  writes.add(item);
+  try {
+    return await task();
+  } finally {
+    writes.delete(item);
+  }
+}
+export function exportItem(w, t, mode, auto = false, quiet = false) {
+  return write(t, () => exportText(w, t, mode, auto, quiet));
+}
+async function exportText(w, t, mode, auto, quiet) {
   const turns = t.messages.length;
   const key = await api(
     "export",
@@ -54,13 +71,17 @@ export async function exportItem(w, t, mode, auto = false, quiet = false) {
   if (!auto && !quiet) toast(tr("已保存 · ") + key);
   t.file = key;
   if (auto) t.autoFile = key;
-  if (mode === "full" || turns === 2) {
+  if (mode === "full") {
+    t.autoFailed = false;
     t.savedFile = key;
     t.savedTurns = turns;
   }
   return key;
 }
-export async function saveSummary(t) {
+export function saveSummary(t) {
+  return write(t, () => exportSummary(t));
+}
+async function exportSummary(t) {
   const answer = {
     role: "assistant",
     model: t.summaryModel,
@@ -178,6 +199,7 @@ export async function execute(
         if (summary) {
           t.summaryModel = r.model;
           t.summary = r.answer;
+          t.summaryTurns = t.messages.length;
           t.summaryFile = "";
           try {
             await saveSummary(t);
@@ -187,13 +209,16 @@ export async function execute(
         } else {
           t.messages = [...messages, answer];
           t.graphic = null;
-          t.summary = "";
-          t.summaryFile = "";
+          if (t.summaryFile || !t.summary) {
+            t.summary = "";
+            t.summaryFile = "";
+          }
           t.draft = "";
           if (w.save) {
             try {
               await exportItem(w, t, "full", true);
             } catch (err) {
+              t.autoFailed = true;
               toast(tr("自动保存失败 · ") + err.message);
             }
           }

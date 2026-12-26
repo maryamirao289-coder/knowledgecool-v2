@@ -108,6 +108,8 @@ try {
   await click("send");
   await page.waitForSelector("article .katex");
   await shot("answer");
+  await click("latest");
+  assert.equal(await page.evaluate(() => window.prepareExit()), "temporary");
   await page.fill("#follow", "举个例子");
   await click("send");
   await page.waitForFunction(
@@ -157,6 +159,7 @@ try {
     [1, 3, 4],
   );
   assert.deepEqual(await page.evaluate(() => saves.map((c) => c[1])), [
+    "latest",
     "latest",
     "full",
     "summary",
@@ -570,6 +573,30 @@ try {
   assert.equal(await page.evaluate(() => more.length), lastCount);
   await page.selectOption("#model", selected);
   assert.equal(await page.inputValue("#model"), selected);
+  await page.evaluate(() => {
+    const save = window.pywebview.api.export;
+    window.pywebview.api.export = () => {
+      window.pywebview.api.export = async (...args) => {
+        await new Promise((r) => (window.releaseWrite = r));
+        return save(...args);
+      };
+      throw Error("模拟本地写入失败");
+    };
+  });
+  await page.check("#save");
+  await click("send");
+  await page.waitForSelector("[data-act=retrySave]");
+  const sent = await page.evaluate(() => more.length);
+  const writes = await page.evaluate(() => saves.length);
+  await click("retrySave");
+  await page.waitForFunction(() => !!window.releaseWrite);
+  assert.equal(await page.evaluate(() => window.prepareExit()), "saving");
+  await click("retrySave");
+  await page.evaluate(() => window.releaseWrite());
+  await page.waitForSelector("[data-act=retrySave]", { state: "hidden" });
+  assert.equal(await page.evaluate(() => more.length), sent);
+  assert.equal(await page.evaluate(() => saves.length), writes + 1);
+  assert.equal(await page.evaluate(() => saves.at(-1)[1]), "full");
   assert.deepEqual(errors, []);
   console.log("Desktop interaction checks passed");
 } finally {

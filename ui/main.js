@@ -34,6 +34,7 @@ import {
   splitQuestions,
   exportItem,
   saveSummary,
+  saving,
 } from "./sessions";
 import {
   conversation,
@@ -340,6 +341,7 @@ function notify(s, part = false, changed = null) {
   }
 }
 function send(summary = false) {
+  if (saving(w)) return toast(tr("正在保存，请稍候"));
   if (w.running) return toast(tr("当前会话正在生成"));
   if (!Object.hasOwn(cfg.api_profiles, model()))
     return toast(tr("原接口已删除，请手动选择模型"));
@@ -366,6 +368,8 @@ function send(summary = false) {
   }
   const t = active(w);
   if (summary && !t.messages.length) return;
+  if (summary && t.summary && !t.summaryFile)
+    return toast(tr("上次总结还未保存，请先重新保存总结"));
   if (!summary && t.messages.length && !t.draft.trim())
     return $("#follow").focus();
   return execute(w, [t], model(), notify, summary, stream);
@@ -417,8 +421,10 @@ async function act(a, v) {
     );
   if (a === "directory") return api("directory", false);
   if (a === "folder") {
+    if (sessions.some(saving)) return toast(tr("正在保存，请稍候"));
     if (sessions.some((s) => s.running))
       return toast(tr("请等生成完成后切换保存位置"));
+    await flushPins(sessions);
     const next = await api("directory", true);
     if (cfg.output_dir === next.output_dir) return;
     cfg = next;
@@ -501,6 +507,7 @@ async function act(a, v) {
   if (a === "close") {
     const s = sessions[v];
     if (s.running) return toast(tr("会话仍在生成"));
+    if (saving(s)) return toast(tr("正在保存，请稍候"));
     return s.pinned || s.items.length || hasUnsavedChat(s, cfg.custom_prompts)
       ? modal(
           tr("关闭会话"),
@@ -619,17 +626,21 @@ async function act(a, v) {
         refreshFiles(item);
     });
   }
-  if (a === "latest" || a === "full") {
+  if (a === "latest" || a === "full" || a === "retrySave") {
     const current = w,
       t = active(w);
-    await exportItem(current, t, a);
+    if (saving(current)) return toast(tr("正在保存，请稍候"));
+    if (a === "retrySave") await exportItem(current, t, "full", true);
+    else await exportItem(current, t, a);
     persist(current);
     if (page === "home" && active(w) === t) refreshFiles(t);
     return;
   }
   if (a === "saveSummary") {
-    const t = active(w);
+    const current = w,
+      t = active(current);
     await saveSummary(t);
+    persist(current);
     if (active(w) === t && page === "home") draw();
   }
   if (a === "copy") return copy(active(w).messages[v].content);
@@ -702,7 +713,11 @@ async function removePin(session) {
 }
 window.prepareExit = async () => {
   const dialog = $("dialog");
-  if (dialog.open && dialog.querySelector("form")?.inert) return "saving";
+  if (
+    sessions.some(saving) ||
+    (dialog.open && dialog.querySelector("form")?.inert)
+  )
+    return "saving";
   const editing = dialog.open && dialog.hasUnsavedChanges?.();
   clearTimeout(draftTimer);
   try {

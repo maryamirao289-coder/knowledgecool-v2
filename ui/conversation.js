@@ -97,6 +97,10 @@ function files(t) {
         t.summaryFile,
       ),
     );
+  if (t.autoFailed)
+    links.unshift(
+      `<div class="row retrySave" role="alert">${i("circle-stop")}${tr("完整会话未写入磁盘")}${b("retrySave", "save", tr("重试保存"), "soft", tr("仅保存到本机，不调用模型"))}</div>`,
+    );
   if (!links.length) return "";
   return `<div class="savedNotes row wrap">${links.join("")}</div>`;
 }
@@ -172,6 +176,7 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
     .join("");
   const summary = t.summary
     ? `<details open class="chatSummary"><summary>${tr("综合总结")} · ${esc(t.summaryFile || tr("未保存"))}</summary>
+    ${t.summaryTurns && t.summaryTurns < t.messages.length ? "<small>" + tr("这份总结未包含最新追问") + "</small>" : ""}
     ${t.summaryFile ? "" : b("saveSummary", "save", tr("重新保存总结"), "soft")}<article id="summary"></article></details>`
     : "";
   const retry =

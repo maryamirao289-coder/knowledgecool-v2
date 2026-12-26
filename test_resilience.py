@@ -185,6 +185,79 @@ class ResilienceTests(unittest.TestCase):
         self.assertEqual(self.service.export(messages, "full", "md", "handle"), key)
         self.assertIn("follow-up", self.service.read(key))
 
+    def test_pinned_links_cannot_cross_libraries_even_after_early_exit(self):
+        uid, handle = str(uuid4()), str(uuid4())
+        messages = [
+            {"role": "user", "content": "PWM"},
+            {"role": "assistant", "content": "one"},
+        ]
+        key = self.service.export(messages, "full", "md", handle)
+        item = dict(
+            question="PWM",
+            messages=messages,
+            file=key,
+            autoFile=key,
+            savedFile=key,
+            savedTurns=2,
+            handle=handle,
+            summaryFile=key,
+        )
+        self.service.pin(uid, {"uid": uid, "items": [item]})
+        # The user chose another folder. Simulate exit before JS updates any pin.
+        other = self.root / "alternate"
+        other.mkdir()
+        (other / key).write_text("different", encoding="utf8")
+        self.service._choose = lambda: str(other)
+        self.service.directory(True)
+        restarted = Desktop(self.root, lambda: None)
+        pin = restarted.pins()[0]["items"][0]
+        self.assertEqual(pin["messages"], messages)
+        for field in ("file", "autoFile", "summaryFile", "savedFile", "savedTurns"):
+            self.assertFalse(pin.get(field))
+        self.assertNotEqual(restarted.export(messages, "full", "md", handle), key)
+        self.assertEqual(restarted.read(key), "different")
+
+    def test_missing_export_is_not_marked_saved_in_restored_chat(self):
+        uid = str(uuid4())
+        self.service.pin(
+            uid,
+            {
+                "uid": uid,
+                "items": [
+                    {
+                        "question": "draft",
+                        "file": "deleted.md",
+                        "savedFile": "deleted.md",
+                        "savedTurns": 2,
+                    }
+                ],
+            },
+        )
+        restored = self.service.pins()[0]["items"][0]
+        self.assertFalse(restored.get("file"))
+        self.assertFalse(restored.get("savedFile"))
+        self.assertFalse(restored.get("savedTurns"))
+
+    def test_config_and_pins_not_retargeted_by_directory_alias(self):
+        self.docs.mkdir()
+        key = self.service.export(
+            [{"content": "PID"}, {"content": "A"}], "full", "md", "h"
+        )
+        self.service._choose = lambda: str(self.docs) + os.sep
+        self.assertEqual(self.service.directory(True)["output_dir"], str(self.docs))
+        self.assertEqual(self.service._library.remember("h")["key"], key)
+
+    def test_bad_folder_and_old_alias_do_not_break_startup_or_graph(self):
+        write_json(self.config, {"output_dir": "bad\0path"})
+        self.assertTrue(Desktop(self.root, lambda: None).warnings())
+        key = self.service.save_note("", "sheet", "", "# LED", "")
+        write_json(
+            self.docs / ".knowledge_base_meta.json",
+            {"documents": {key: {"previous": ["", "/", "prior.md"]}}},
+        )
+        self.assertEqual(len(self.service.graph()["files"]), 1)
+        self.assertEqual(self.service.reference(key, "prior", True)["key"], key)
+
     def test_failed_config_write_does_not_mutate_application(self):
         before = self.service.config()
         with (

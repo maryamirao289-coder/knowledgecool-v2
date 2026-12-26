@@ -29,6 +29,7 @@ test("a full export covers only the saved rounds of its own question", () => {
   const check = (change) =>
     hasUnsavedChat({ items: [saved, { ...saved, ...change }] });
   assert.equal(check({}), false);
+  assert.equal(hasUnsavedChat({ image: "capture", items: [saved] }), true);
   assert.equal(check({ messages: [{}, {}, {}, {}] }), true);
   assert.equal(check({ messages: [] }), true);
   assert.equal(check({ savedFile: "" }), true);

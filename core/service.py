@@ -6,6 +6,7 @@ import threading
 import time
 from copy import deepcopy
 from datetime import datetime
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from . import chat, examples, key_storage, media
@@ -158,10 +159,9 @@ class Desktop:
             folder = self._choose()
             if folder:
                 with self._files, self._lock:
-                    cfg = dict(self._cfg, output_dir=folder)
-                    if folder != self._cfg["output_dir"]:
-                        library = Library(folder)
-                        self._save_config(cfg)
+                    library = Library(folder)
+                    if library.root != self._library.root:
+                        self._save_config(dict(self._cfg, output_dir=str(library.root)))
                         self._library = library
         else:
             self._library.root.mkdir(parents=True, exist_ok=True)
@@ -257,12 +257,37 @@ class Desktop:
                         or not all(_valid_thread(t) for t in threads)
                     ):
                         raise ValueError("常驻会话格式异常")
+                    root = pin.pop("_library_root", None)
                     for t in threads:
-                        self._library.restore(t.get("handle"), t.pop("_auto", None))
+                        self._restore_exports(t, root)
                     items.append((path.stat().st_mtime_ns, pin))
                 except (OSError, ValueError, TypeError):
                     self._warnings.add("部分常驻会话无法读取，已保留原文件。")
         return [pin for _, pin in sorted(items, key=lambda entry: -entry[0])]
+
+    def _restore_exports(self, thread, root):
+        """A relative filename is meaningful only inside its original library."""
+        saved = thread.pop("_auto", None)
+        if root is None and isinstance(saved, dict):
+            root = saved.get("root")
+        same = root is None or (
+            isinstance(root, str) and Path(root) == self._library.root
+        )
+        if same:
+            self._library.restore(thread.get("handle"), saved)
+        for name in ("file", "autoFile", "savedFile", "summaryFile"):
+            key = thread.get(name)
+            if not key:
+                continue
+            if same:
+                try:
+                    self._library.resolve(key)
+                    continue
+                except (OSError, ValueError, RuntimeError):
+                    pass
+            thread.pop(name, None)
+        if not thread.get("savedFile"):
+            thread.pop("savedTurns", None)
 
     def pin(self, uid, state):
         path = self._pins / (str(UUID(uid)) + ".json")
@@ -271,6 +296,7 @@ class Desktop:
                 path.unlink(missing_ok=True)
             else:
                 record = deepcopy(state)
+                record["_library_root"] = str(self._library.root)
                 for t in record.get("items", []):
                     t.pop("_auto", None)
                     saved = self._library.remember(t.get("handle"))

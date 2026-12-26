@@ -176,7 +176,12 @@ class Resolver:
                 if name:
                     self.names[normalize(name)].add(key)
             for old in records.get(key, {}).get("previous", []):
-                if isinstance(old, str):
+                if (
+                    isinstance(old, str)
+                    and PurePosixPath(old).name
+                    and not PurePosixPath(old).is_absolute()
+                    and ".." not in PurePosixPath(old).parts
+                ):
                     self._register(self.aliases, old, key, full=True)
                     self._register(self.old_names, old, key)
                     self.previous[key].append(old)

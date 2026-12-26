@@ -1,4 +1,11 @@
 const en = {
+  "正在保存，请稍候": "Saving, please wait",
+  完整会话未写入磁盘: "Conversation could not be saved",
+  重试保存: "Retry save",
+  这份总结未包含最新追问: "This summary does not include the latest follow-up",
+  "仅保存到本机，不调用模型": "Save locally without a model request",
+  "上次总结还未保存，请先重新保存总结":
+    "Save your previous summary before creating another one",
   退出前提醒我未保存的临时会话: "Warn before closing unsaved temporary chats",
   添加示例笔记: "Add sample notes",
   打开电子入门示例: "Open electronics example",
