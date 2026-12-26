@@ -1,4 +1,5 @@
 const en = {
+  切换题目: "Switch question",
   导出格式: "Export format",
   "正在写入本机…": "Saving locally…",
   关闭常驻会话: "Close pinned chat",

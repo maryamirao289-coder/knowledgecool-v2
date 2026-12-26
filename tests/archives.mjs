@@ -73,6 +73,58 @@ await workspaceTests(async ({ page, click, rpc, shot, errors }) => {
   assert.equal((await rpc("archived_chats")).items.length, 0);
   assert.equal((await rpc("pins")).length, 0);
   await page.keyboard.press("Escape");
+  // Long names or questions must not displace export or follow-up controls.
+  const label = "PWM 占空比和低通滤波器截止频率的关系".repeat(6);
+  const longModel = "local-reasoning-model-v3-128k".repeat(4);
+  const items = sample.items.map((t) => ({
+    ...t,
+    question: label,
+    messages: [1, 2, 3].flatMap((n) => [
+      { role: "user", content: label + n },
+      {
+        role: "assistant",
+        model: longModel,
+        content: "平均电压 $V=DU$ 。".repeat(18),
+        usage: { total: 45678 },
+        seconds: 12,
+      },
+    ]),
+  }));
+  await rpc("pin", uid, { ...sample, items, profile: "默认接口" });
+  await page.reload();
+  await page.waitForSelector(".answerMeta");
+  for (const lang of ["zh", "en"]) {
+    if (lang === "en") {
+      await page.selectOption("#language", "en");
+      await page.waitForSelector("html[lang=en] .answerMeta");
+    }
+    for (const [width, height] of [
+      [1400, 900],
+      [1130, 700],
+      [1040, 660],
+      [860, 610],
+      [850, 560],
+      [780, 540],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const clipped = await page.evaluate(() =>
+        Array.from(
+          document.querySelectorAll(
+            "#side,#bar,.brand,.toolbar,.turnTools,.exportTools,.answerMeta,.answerMeta button,.batchActions,.reply,.preferences,.minor,#reading",
+          ),
+        )
+          .filter(
+            (el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2,
+          )
+          .map((el) => el.id || el.className),
+      );
+      assert.deepEqual(clipped, [], lang + ":" + width);
+    }
+  }
+  assert.equal(
+    await page.getAttribute(".answerMeta strong", "title"),
+    longModel,
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Archived chat survives restart, preserves drafts, reopens the matching batch item and recycles only on confirmation",

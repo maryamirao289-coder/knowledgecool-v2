@@ -6,6 +6,42 @@
   flex: none;
   gap: 8px;
 }
+.turnTools {
+  flex: 1 1 260px;
+  min-width: 0;
+  gap: 8px;
+}
+.turnTools strong,
+.turnTools select {
+  max-width: min(400px, 62%);
+}
+.turnTools select {
+  text-overflow: ellipsis;
+}
+.turnTools .toolStatus {
+  flex: none;
+  white-space: nowrap;
+}
+.exportTools {
+  margin-left: auto;
+  justify-content: flex-end;
+  gap: 7px;
+}
+.exportTools button {
+  flex: none;
+}
+.answerMeta small,
+.answerMeta button {
+  flex: none;
+  white-space: nowrap;
+}
+.loading {
+  overflow-wrap: anywhere;
+}
+#writeStatus:not([hidden]) {
+  display: inline;
+  color: var(--active);
+}
 .toolbar .danger:not(.soft) {
   color: var(--red);
   border-color: color-mix(in srgb, var(--red) 36%, var(--line));
@@ -118,16 +154,14 @@
   background: color-mix(in srgb, var(--red) 5%, var(--surface));
   margin: 12px 0;
 }
-.scrollEnd {
-  position: absolute;
-  right: 2%;
-  bottom: 158px;
-  background: var(--surface);
-  color: var(--active);
+.reply .scrollEnd {
   border: 1px solid var(--line);
-  border-radius: 50%;
-  box-shadow: 0 4px 16px #18295429;
+  color: var(--active);
+  border-radius: 13px;
   padding: 10px;
+}
+.reply .scrollEnd:hover {
+  background: var(--soft);
 }
 .reply {
   flex: none;
@@ -171,13 +205,16 @@ dialog:has(.imageZoom) {
     gap: 5px;
     padding: 5px 8px;
   }
-  .toolbar strong,
-  .toolbar select {
-    max-width: 175px;
+  .turnTools,
+  .exportTools {
+    gap: 6px;
   }
-  .scrollEnd {
-    right: 3%;
-    bottom: 145px;
+  .answerMeta {
+    gap: 5px;
+  }
+  .answerMeta button {
+    padding: 5px 6px;
+    gap: 5px;
   }
   .batchActions {
     padding: 4px 15px;
@@ -193,9 +230,6 @@ dialog:has(.imageZoom) {
   }
   .reply .preferences {
     margin-top: 2px;
-  }
-  .scrollEnd {
-    bottom: 124px;
   }
   .paper {
     padding: 10px 0 30px;
@@ -238,4 +272,59 @@ body[style*="background-image"] :is(.toolbar, .batchActions) {
 .paper article#partial,
 .paper article#summary {
   content-visibility: visible;
+}
+@media (max-width: 1120px) {
+  .turnTools:has(#jumpTurn) {
+    flex-basis: 100%;
+  }
+  .turnTools:has(#jumpTurn) .toolStatus {
+    margin-left: auto;
+  }
+  .turnTools select {
+    font-size: 13px;
+    padding: 5px 8px;
+  }
+  .toolbar .turnTools #jumpTurn {
+    max-width: 34%;
+  }
+  .toolbar .turnTools:has(#jumpTurn) #items {
+    max-width: 36%;
+  }
+  .toolbar:has(.exportTools button) .turnTools:not(:has(#jumpTurn)) {
+    flex-basis: 190px;
+  }
+  .toolbar:has([data-act="stop"]):has([data-act="summary"]) .turnTools {
+    flex-basis: 100%;
+  }
+  .toolbar .exportTools button {
+    padding: 5px 7px;
+  }
+  .toolbar {
+    padding-block: 7px;
+  }
+}
+@media (max-width: 970px) {
+  .toolbar:has([data-act="summary"]) .turnTools:has(#items) {
+    flex-basis: 100%;
+  }
+  .turnTools:has(#items) .toolStatus {
+    margin-left: auto;
+  }
+  .toolbar .exportTools button:not(.danger):not(.soft) {
+    font-size: 12px;
+  }
+
+  .turnTools .toolStatus {
+    font-size: 11px;
+  }
+  .turnTools .truncate {
+    max-width: 72%;
+  }
+}
+@media (max-width: 800px) {
+  .answerMeta button {
+    font-size: 0;
+    gap: 0;
+    padding: 6px;
+  }
 }

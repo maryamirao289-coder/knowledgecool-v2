@@ -12,15 +12,15 @@
   --side: #fff;
   --surface: #fff;
   --text: #1a233d;
-  --muted: #6b7792;
+  --muted: #596880;
   --line: #dfe5f0;
-  --active: #485cde;
+  --active: #4054cf;
   --soft: #edf0ff;
   --fade: #f1f4fa;
   --hero: #ebf1ff;
   --shadow: 0 5px 22px #354c9810;
   --red: #c63c51;
-  --green: #0b8767;
+  --green: #08785c;
   --solid: #465ae2;
   --code: #172137;
 }
@@ -1041,7 +1041,7 @@ dialog .error {
   .toolbar select {
     max-width: 190px;
   }
-  .reply .preferences small {
+  .reply .preferences small:last-child {
     display: none;
   }
 }
@@ -1138,9 +1138,12 @@ body {
 }
 :lang(en) .brand {
   font-size: 18px;
+  letter-spacing: 0;
+  gap: 8px;
 }
 @media (max-width: 1120px) {
   :lang(en) .brand {
+    gap: 6px;
     font-size: 15px;
   }
   :lang(en) .mountains {

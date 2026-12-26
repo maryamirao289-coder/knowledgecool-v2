@@ -203,7 +203,7 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
     .map((m, j) =>
       m.role === "user"
         ? `<div class="question">${esc(m.content)}</div>`
-        : `<div class="answerMeta row">${i("sparkles")}<strong class="truncate">${esc(m.model)}</strong>
+        : `<div class="answerMeta row">${i("sparkles")}<strong class="truncate" title="${esc(m.model)}">${esc(m.model)}</strong>
        <small>${m.seconds != null ? esc(m.seconds) + tr(" 秒") + " · " : ""}${m.usage?.estimated ? "≈" : ""}${num(m.usage?.total)} Token</small>
        <span class="grow"></span>${b("answerCard", "graduation-cap", tr("制卡"), "", tr("用本轮问答制作复习卡"), j)}${b("branch", "git-branch", tr("分支"), "", tr("从这里开始新会话"), j)}${b("copy", "copy", tr("复制"), "", tr("复制回答"), j)}
      </div><article data-index="${j}"></article>`,
@@ -231,9 +231,15 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
     : "";
   main.innerHTML = `<div class="conversation">
     <div class="row wrap toolbar">
-      ${itemSelect}${rounds}<small class="toolStatus">${status(w)}</small><span class="grow"></span>
-      ${w.running ? b("stop", "circle-stop", w.stop ? tr("正在中止") : tr("中止回答"), "danger") : ""}
-      ${actions}
+      <div class="row turnTools">${itemSelect}${rounds}<small class="toolStatus">${status(w)}</small></div>
+      ${
+        w.running || actions
+          ? `<div class="row wrap exportTools">
+        ${w.running ? b("stop", "circle-stop", w.stop ? tr("正在中止") : tr("中止回答"), "danger") : ""}
+        ${actions}
+      </div>`
+          : ""
+      }
     </div>
     ${batchActions}
     <div class="scroll" id="reading"><div class="paper">
@@ -251,10 +257,10 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
     </div></div>
     <section class="reply card">
       <div class="row"><textarea id="follow" rows="2" placeholder="${tr("继续追问，保留当前问题的完整上下文…")}" ${!has || w.running ? "disabled" : ""}>${esc(t.draft)}</textarea>
+        ${b("bottom", "arrow-down", "", "icon scrollEnd", tr("回到底部"))}
         ${b("send", "arrow-up", "", "primary icon", tr("发送追问 Ctrl + Enter"))}</div>
       <div class="row wrap preferences">${saveControls()}<span class="grow"></span><small>${tr("Ctrl + Enter 发送")}</small></div>
     </section>
-    ${b("bottom", "arrow-down", "", "icon scrollEnd", tr("回到底部"))}
   </div>`;
   if (rounds) {
     $("#jumpTurn").setAttribute("aria-label", tr("跳到指定轮次"));
@@ -268,11 +274,14 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
           [index]?.scrollIntoView({ block: "start" });
     };
   }
-  if (w.batch)
+  if (w.batch) {
+    $("#items").title = t.question;
+    $("#items").setAttribute("aria-label", tr("切换题目"));
     $("#items").onchange = (e) => {
       w.index = +e.target.value;
       draw();
     };
+  }
   $("#follow").oninput = (e) => {
     t.draft = e.target.value;
   };
@@ -328,17 +337,22 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
       jump.selectedIndex = atEnd
         ? jump.options.length - 1
         : Math.min(jump.options.length - 1, Math.max(0, idx));
+      jump.title =
+        t.messages[jump.selectedIndex * 2]?.content || tr("跳到指定轮次");
     }
     bottom.hidden =
       reading.scrollHeight - reading.scrollTop - reading.clientHeight <
       reading.clientHeight * 0.65;
   }
   reading.onscroll = syncScroll;
+  const resize = new ResizeObserver(syncScroll);
+  resize.observe(reading);
   bottom.onclick = () => {
     reading.scrollTop = reading.scrollHeight;
   };
   syncScroll();
   return () => {
+    resize.disconnect();
     reading.onscroll = null;
     // A cached article must not retain a detached chat, image or draft.
     main
