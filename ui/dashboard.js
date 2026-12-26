@@ -98,10 +98,12 @@ export function consoleView(main, cfg, sessions) {
   range.setAttribute("aria-label", tr("统计时间"));
   status.setAttribute("aria-label", tr("结果"));
   let selection = [],
-    currentPage = 0;
+    currentPage = 0,
+    exporting = false;
   const exportButton = $("[data-act=usageCSV]");
   function recentRequests(reset = true) {
     if (reset) currentPage = 0;
+    if (!$("#kind")) return;
     const type = $("#kind").value;
     const matches = rows.filter(
       (r) =>
@@ -109,7 +111,7 @@ export function consoleView(main, cfg, sessions) {
         (!type || r.kind === type),
     );
     selection = matches;
-    exportButton.disabled = !matches.length;
+    exportButton.disabled = exporting || !matches.length;
     const pages = Math.ceil(matches.length / 100);
     currentPage = Math.min(currentPage, Math.max(0, pages - 1));
     const offset = currentPage * 100;
@@ -168,13 +170,14 @@ export function consoleView(main, cfg, sessions) {
   }
   exportButton.onclick = async () => {
     if (!selection.length || exportButton.disabled) return;
-    exportButton.disabled = true;
+    exporting = exportButton.disabled = true;
     try {
       const saved = await api("export_usage", toReport(selection));
       if (saved) toast(tr("已导出") + " · " + saved);
     } catch (err) {
       toast(tr(err.message));
     } finally {
+      exporting = false;
       if (!disposed) exportButton.disabled = !selection.length;
     }
   };
@@ -192,7 +195,7 @@ export function consoleView(main, cfg, sessions) {
       <small>${tr("首字延迟按成功返回文本的流式请求统计，样本数")} ${num(d.samples)}${tr("。缓存和推理用量只计接口明确返回的数据，不重复加到总量。")}</small>
     </section>`;
   }
-  function update() {
+  function update(reset = true) {
     const key = $("#modelStats").value;
     const now = new Date();
     rows = rangeRows(records, range.value, now).filter(
@@ -276,7 +279,7 @@ export function consoleView(main, cfg, sessions) {
       <p class="usageHint"><small>${tr("成功率和平均耗时均排除主动中止。")} ${tr("≈ 代表本地估算。未返回的用量无法计入，计费请以服务商为准。")}
       ${s.untracked ? tr("部分旧记录缺少重试次数，+ 表示仅统计已知次数。") : ""}</small></p>`;
     recent.hidden = false;
-    recentRequests();
+    recentRequests(reset);
     icons();
   }
   async function load() {
@@ -289,8 +292,10 @@ export function consoleView(main, cfg, sessions) {
     try {
       const list = await api("statistics", true);
       if (disposed) return;
-      records = normalizeRows(list?.records || list);
-      $("#metricsWarning").hidden = !list?.warning;
+      const raw = list?.records || list;
+      records = normalizeRows(raw);
+      $("#metricsWarning").hidden =
+        !list?.warning && records.length === raw?.length;
       $("#metricsWarning").textContent = tr(
         "部分历史记录无法读取，已保留原文件，仅展示可用记录。",
       );
@@ -317,7 +322,7 @@ export function consoleView(main, cfg, sessions) {
         kind,
       );
       $("#kind").setAttribute("aria-label", tr("用途"));
-      update();
+      update(false);
     } catch (error) {
       if (!disposed) {
         panel.innerHTML = `<p class="empty red">${esc(tr(error.message))}</p>`;
@@ -342,7 +347,7 @@ export function consoleView(main, cfg, sessions) {
   models.onchange = range.onchange = () => {
     if ($("#modelStats")) update();
   };
-  status.onchange = kinds.onchange = recentRequests;
+  status.onchange = kinds.onchange = () => recentRequests();
   reload.onclick = load;
   monitor();
   load();

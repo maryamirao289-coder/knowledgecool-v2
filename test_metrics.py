@@ -71,6 +71,36 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(len(report["records"]), 1)
         self.assertEqual(old.read_text(), "broken")
 
+    def test_usage_allowlist_covers_old_rows_new_rows_and_nested_fields(self):
+        record = {
+            "time": "2026-02-02",
+            "kind": "提问",
+            "status": "成功",
+            "api_key": "never-include-this",
+            "answer": "never-include-this",
+            "usage": {
+                "total": 9,
+                "prompt": "never-include-this",
+                "extra": {"value": 42},
+            },
+            "failure": ["never-include-this"],
+            "attempts": 1,
+        }
+        old = self.root / "usage_stats.json"
+        write_json(old, [False, record, {"time": "2026-01-01", "seconds": -1}])
+        before = old.read_bytes()
+        metrics.UsageLog(self.root).add(record)
+        report = self.api.statistics(True)
+        self.assertTrue(report["warning"])
+        self.assertEqual(len(report["records"]), 3)
+        self.assertEqual(report["records"][0]["usage"], {"total": 9})
+        self.assertNotIn("never-include-this", str(report))
+        self.assertNotIn("seconds", report["records"][1])
+        self.assertNotIn(
+            b"never-include-this", (self.root / "usage.sqlite3").read_bytes()
+        )
+        self.assertEqual(old.read_bytes(), before)
+
     def test_multiple_writers_same_account(self):
         def write(index):
             metrics.UsageLog(self.root).add({"time": "2026-01-01", "id": index})

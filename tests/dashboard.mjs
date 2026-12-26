@@ -47,6 +47,9 @@ await workspaceTests(async ({ rpc, page, click, shot, errors }) => {
   await click("nextPage");
   await click("nextPage");
   assert.equal(await page.locator("#recentUsage tbody tr").count(), 12);
+  await click("statsRefresh");
+  await page.waitForSelector("[data-act=statsRefresh]:enabled");
+  assert.equal(await page.locator("#recentUsage tbody tr").count(), 12);
   await page.selectOption("#statusFilter", "成功");
   assert.equal(await page.locator("#recentUsage tbody tr").count(), 100);
   await click("usageCSV");
