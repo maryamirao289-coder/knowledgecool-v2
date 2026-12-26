@@ -1,4 +1,12 @@
 const en = {
+  分页原文: "Text pages",
+  跳到页码: "Go to page",
+  复制本页: "Copy this page",
+  文内查找仅限本页: "Find on this page only",
+  查找本页: "Find on page",
+  加载全文: "Load entire file",
+  完整加载可能需要一些时间: "Loading the whole file may take some time",
+  页码无效: "Invalid page number",
   超时秒数: "Timeout (s)",
   默认: "Default",
   "每次连接或读取等待。默认文字 120 秒，识图 300 秒。":

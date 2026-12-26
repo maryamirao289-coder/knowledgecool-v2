@@ -81,6 +81,7 @@ def main():
             "documents",
             "suggest",
             "read",
+            "page",
             "excerpt",
             "change",
             "graph",

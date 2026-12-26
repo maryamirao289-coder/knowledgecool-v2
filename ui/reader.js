@@ -19,12 +19,14 @@ export function display(
   reader,
   s,
   source,
-  { navigate, openGraph, go, travel, startFromNotes, favorite },
+  { navigate, openGraph, go, travel, startFromNotes, favorite, chunk, pageTo },
 ) {
   const { key } = s,
     md = /\.md$/i.test(key);
   const bodyQuery = s.scope === "tag" || s.scope === "name" ? "" : s.query;
   const large = md && largeDocument(source);
+  if (chunk) s.raw = true;
+  const copyLabel = chunk ? "复制本页" : "复制全文";
   if (large && s.fullPreview !== key) s.raw = true;
   const parent = key.split("/").slice(0, -1).join("/");
   reader.innerHTML = `<div class="row readerBar">
@@ -33,18 +35,18 @@ export function display(
     ${s.forward.length ? button("nextDoc", "chevron-right", "下一篇文档") : ""}
     <strong class="grow truncate" title="${esc(key)}">${esc(key.split("/").at(-1))}</strong>
     ${button("favorite", "star", favorite ? "取消收藏" : "收藏此篇", favorite ? "on" : "")}
-    ${md ? b("raw", s.raw ? "eye" : "code-2", s.raw ? tr("预览") : tr("原文"), "readerRaw") : ""}
+    ${md && !chunk ? b("raw", s.raw ? "eye" : "code-2", s.raw ? tr("预览") : tr("原文"), "readerRaw") : ""}
     ${button("askNote", "message-circle", "引用选区或当前笔记提问")}
     ${button("findInNote", "search", "文内查找  Ctrl F")}
     ${button("editNote", "file-pen-line", "编辑笔记")}
-    ${button("copyDoc", "copy", "复制全文", "wideAction")}
+    ${button("copyDoc", "copy", copyLabel, "wideAction")}
     ${button("relations", "link-2", "相关文档")}
     ${button("localGraph", "waypoints", "局部图谱", "wideAction")}
     ${button("toc", "list-tree", "切换目录")}
     <div class="moreWrap">
       ${button("docMenu", "ellipsis", "更多操作")}
       <div class="docMenu" hidden>
-        ${b("copyDoc", "copy", tr("复制全文"), "smallAction")}
+        ${b("copyDoc", "copy", tr(copyLabel), "smallAction")}
         ${b("localGraph", "waypoints", tr("局部图谱"), "smallAction")}
         ${b("askKeyword", "message-circle", tr("用关键词提问"), "", tr("仅将名称带入新会话，确认后发送"), pretty(key))}
         ${b("tags", "tag", tr("编辑标签"))}
@@ -54,7 +56,19 @@ export function display(
       </div>
     </div>
   </div>
-  ${large && s.raw ? `<div class="largeInfo">${tr("长文档已用原文打开。点击「预览」可排版全文，可能需要一些时间。")}</div>` : ""}
+  ${
+    chunk
+      ? `<div class="largeInfo row wrap" id="notePages">
+      <small>${(chunk.size / (1024 * 1024)).toFixed(1)} MiB · ${tr("分页原文")}</small>
+      ${button("pageBack", "chevron-left", "上一页")}
+      <label class="row"><input id="pageIndex" type="number" min="1" max="${chunk.count}" value="${chunk.index + 1}" aria-label="${tr("跳到页码")}"><span>/ ${chunk.count}</span></label>
+      ${button("pageNext", "chevron-right", "下一页")}
+      <small class="grow">${tr("文内查找仅限本页")}</small>
+      ${b("loadAll", "book-open", tr("加载全文"), "", tr("完整加载可能需要一些时间"))}
+      </div>`
+      : ""
+  }
+  ${!chunk && large && s.raw ? `<div class="largeInfo">${tr("长文档已用原文打开。点击「预览」可排版全文，可能需要一些时间。")}</div>` : ""}
   <div class="readInfo row" hidden>
     ${s.fromGraph ? b("returnGraph", "arrow-left", tr("返回图谱"), "soft") : ""}
     <small class="truncate grow" id="crumb" title="${esc(parent)}">${esc(parent)}</small>
@@ -77,6 +91,23 @@ export function display(
     menu = $(".docMenu");
   $('[data-act="favorite"]').setAttribute("aria-pressed", String(favorite));
   const active = () => article.isConnected && s.key === key;
+  if (chunk) {
+    const page = $("#pageIndex");
+    $("[data-act=pageBack]").disabled = chunk.index === 0;
+    $("[data-act=pageNext]").disabled = chunk.index + 1 >= chunk.count;
+    $("#findText").placeholder = tr("查找本页");
+    page.onkeydown = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      const next = Number(page.value) - 1;
+      if (!Number.isInteger(next) || next < 0 || next >= chunk.count) {
+        page.value = chunk.index + 1;
+        page.select();
+        return;
+      }
+      if (next !== chunk.index) pageTo(next);
+    };
+  }
   $('[data-act="askNote"]').onmousedown = (e) => e.preventDefault();
   let headings = [],
     graph,
@@ -239,7 +270,7 @@ export function display(
   let frame;
   scroll.onscroll = () => {
     if (!active()) return;
-    if (!bodyQuery) s.positions.set(key, scroll.scrollTop);
+    if (!bodyQuery && !chunk) s.positions.set(key, scroll.scrollTop);
     if (!frame)
       frame = requestAnimationFrame(() => {
         frame = 0;
@@ -287,6 +318,17 @@ export function display(
         break;
       case "findInNote":
         openFind();
+        break;
+      case "pageBack":
+        if (chunk) pageTo(chunk.index - 1);
+        break;
+      case "pageNext":
+        if (chunk) pageTo(chunk.index + 1);
+        break;
+      case "loadAll":
+        s.fullPreview = "";
+        s.raw = true;
+        pageTo(null, true);
         break;
       case "askNote": {
         startFromNotes([key], selectionText(article).trim());
@@ -399,7 +441,8 @@ export function display(
     toSection(s.section);
     s.section = "";
   } else if (marks.length) goToMark(0);
-  else if (s.positions.has(key)) scroll.scrollTop = s.positions.get(key);
+  else if (!chunk && s.positions.has(key))
+    scroll.scrollTop = s.positions.get(key);
   sync();
   icons();
   return act;

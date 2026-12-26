@@ -476,3 +476,34 @@ dialog:has(.editorBody) .error {
     flex: 1 0 58%;
   }
 }
+#notePages {
+  gap: 6px;
+  padding: 4px 12px;
+}
+#notePages button {
+  font-size: 12px;
+  padding: 5px 6px;
+  color: var(--active);
+}
+#notePages button:hover {
+  background: var(--surface);
+}
+#notePages svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+#notePages small {
+  font-size: 12px;
+}
+#notePages label {
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+#pageIndex {
+  width: 63px;
+  text-align: center;
+  padding: 3px 6px;
+  background: var(--surface);
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}

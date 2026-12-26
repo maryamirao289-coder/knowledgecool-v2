@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from . import archive, chat, examples, gateway, key_storage, media, metrics, sources
+from .pages import read_page
 from .storage import (
     PROVIDER_PRESETS,
     Library,
@@ -293,6 +294,10 @@ class Desktop:
     def excerpt(self, key):
         with self._files:
             return sources.excerpt(self._library.resolve(key))
+
+    def page(self, key, index=0, hit=None):
+        with self._files:
+            return read_page(self._library.resolve(key), index, hit)
 
     def read(self, key):
         with self._files:

@@ -398,7 +398,7 @@ class Library:
             {"key": key, "title": title} for _, _, key, title in sorted(matches)[:3]
         ]
 
-    def _match(self, key, labels, stamp, terms, scope, refresh):
+    def _match(self, key, labels, stamp, terms, scope, refresh, location):
         if scope in ("name", "tag"):
             target = key if scope == "name" else " ".join(labels)
             folded = target.casefold()
@@ -409,7 +409,7 @@ class Library:
             if stamp[1] > MAX_INDEX_BYTES:
                 if not required:
                     return ""
-                return match_file(self.root / key, required, terms)
+                return match_file(self.root / key, required, terms, location)
             text, folded = self._body(key, stamp, refresh)
             return match_text(text, folded, required, terms)
         except OSError:
@@ -441,7 +441,7 @@ class Library:
             if record.get("favorite") is True:
                 info["favorite"] = True
             if terms:
-                excerpt = self._match(key, labels, stamp, terms, scope, refresh)
+                excerpt = self._match(key, labels, stamp, terms, scope, refresh, info)
                 if excerpt is None:
                     continue
                 info["excerpt"] = excerpt

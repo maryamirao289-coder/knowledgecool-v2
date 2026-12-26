@@ -29,6 +29,7 @@ const initial = () => ({
   sort: "match",
   raw: false,
   fullPreview: "",
+  pageIndex: new Map(),
   checked: new Set(),
   focus: false,
   panel: innerWidth > 1120 ? "toc" : "",
@@ -160,6 +161,9 @@ export function library(
     s.back = s.back.map(next).filter(Boolean);
     s.forward = s.forward.map(next).filter(Boolean);
     for (const [key, target] of changed) {
+      if (target && s.pageIndex.has(key))
+        s.pageIndex.set(target, s.pageIndex.get(key));
+      if (key !== target) s.pageIndex.delete(key);
       if (target && s.positions.has(key))
         s.positions.set(target, s.positions.get(key));
       if (key !== target) s.positions.delete(key);
@@ -196,7 +200,7 @@ export function library(
     to.push(s.key);
     return navigate(from.pop(), "", true);
   }
-  async function preview() {
+  async function preview(index = null, full = false) {
     handleReader = null;
     const key = s.key,
       seq = ++token;
@@ -208,9 +212,16 @@ export function library(
       return;
     }
     reader.innerHTML = `<p class="empty">${tr("正在打开文档…")}</p>`;
-    let source;
+    const note = data?.files.find((file) => file.key === key);
+    let source,
+      chunk = null;
     try {
-      source = await api("read", key);
+      if (!full && note?.size > 1024 * 1024) {
+        const hit =
+          index == null && Number.isSafeInteger(note.hit) ? note.hit : null;
+        chunk = await api("page", key, index ?? s.pageIndex.get(key) ?? 0, hit);
+        source = chunk.text;
+      } else source = await api("read", key);
     } catch (err) {
       if (current() && seq === token) {
         s.focus = false;
@@ -225,9 +236,15 @@ export function library(
     }
     if (!current() || seq !== token) return;
     main.classList.toggle("focus", s.focus);
+    if (chunk) s.pageIndex.set(key, chunk.index);
     visit(key);
     handleReader = display(reader, s, source, {
-      favorite: !!data?.files.find((f) => f.key === key)?.favorite,
+      chunk,
+      pageTo: (index, full = false) => {
+        if (!current() || seq !== token || key !== s.key) return;
+        return preview(index, full);
+      },
+      favorite: !!note?.favorite,
       navigate,
       openGraph,
       go,
@@ -358,7 +375,7 @@ export function library(
     if (a === "raw") {
       s.raw = !s.raw;
       s.fullPreview = s.raw ? "" : s.key;
-      return preview();
+      return preview(null, true);
     }
     if (a === "tagMany" || a === "moveMany") {
       return organize(a, data, s, async (moved, folder) => {
