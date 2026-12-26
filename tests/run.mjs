@@ -1,0 +1,20 @@
+import { suite } from "./edge.mjs";
+const cases = [
+  "../test_ui.mjs",
+  "../test_workspace.mjs",
+  "./catalog.mjs",
+  "./learning.mjs",
+  "./organizing.mjs",
+  "./views.mjs",
+  "./backup.mjs",
+  "./batch.mjs",
+  "./dashboard.mjs",
+  "./branches.mjs",
+];
+await suite(async () => {
+  for (const file of cases) {
+    console.log("\n" + file);
+    await import(file);
+  }
+  console.log("\n" + cases.length + " isolated Edge suites passed.");
+});

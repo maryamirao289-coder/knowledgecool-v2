@@ -1,18 +1,8 @@
-// Isolated list rendering benchmark and interaction checks. No application files.
+import { withBrowser } from "./edge.mjs";
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
-import { createServer } from "vite";
-const server = await createServer({
-  root: "ui",
-  server: { host: "127.0.0.1", port: 0 },
-});
-let browser;
-try {
-  await server.listen();
-  browser = await chromium.launch({ channel: "msedge", headless: true });
-  const page = await browser.newPage({
-    viewport: { width: 1260, height: 830 },
-  });
+await withBrowser(async (context, url) => {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1260, height: 830 });
   page.setDefaultTimeout(10000);
   page.setDefaultNavigationTimeout(35000);
   const errors = [];
@@ -46,7 +36,7 @@ try {
       },
     };
   });
-  await page.goto(server.resolvedUrls.local[0]);
+  await page.goto(url);
   await page.waitForSelector("#draft");
   const results = await page.evaluate(async () => {
     const sizes = [];
@@ -121,7 +111,4 @@ try {
     await page.waitForSelector('.readerBar [title="控制/笔记0047.md"]');
     assert.deepEqual(errors, []);
   }
-} finally {
-  await browser?.close();
-  await server.close();
-}
+});

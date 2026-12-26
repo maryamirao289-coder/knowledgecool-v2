@@ -1,22 +1,8 @@
-import { chromium } from "playwright-core";
-import { createServer } from "vite";
+import { withBrowser } from "./tests/edge.mjs";
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
-const server = await createServer({
-  root: "ui",
-  server: { host: "127.0.0.1", port: 5198 },
-});
-await server.listen();
-const browser = await chromium.launch({
-  channel: "msedge",
-  headless: true,
-  args: ["--disable-gpu", "--disable-background-networking"],
-});
-try {
-  await mkdir(".qa", { recursive: true });
-  const page = await browser.newPage({
-    viewport: { width: 1360, height: 850 },
-  });
+await withBrowser(async (context, url) => {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1360, height: 850 });
   page.setDefaultTimeout(14000);
   // Allow Vite to pre-bundle dependencies after a fresh source extraction.
   page.setDefaultNavigationTimeout(35000);
@@ -91,7 +77,7 @@ try {
       },
     };
   });
-  await page.goto(server.resolvedUrls.local[0]);
+  await page.goto(url);
   const click = (a) =>
     page
       .locator('[data-act="' + a + '"]')
@@ -603,6 +589,4 @@ try {
   assert.equal(await page.evaluate(() => saves.at(-1)[1]), "full");
   assert.deepEqual(errors, []);
   console.log("Desktop interaction checks passed");
-} finally {
-  await Promise.all([browser.close(), server.close()]);
-}
+});
