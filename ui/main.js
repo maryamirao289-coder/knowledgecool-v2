@@ -66,7 +66,13 @@ import {
 } from "./library";
 import { suggestions } from "./suggestions";
 import { graphView, resetGraph, focusGraph, remapGraph } from "./graph";
-import { draftCount, editFailed, queueDialog, updateBatch } from "./batch";
+import {
+  draftCount,
+  editFailed,
+  queueDialog,
+  updateBatch,
+  previewBatch,
+} from "./batch";
 import { backupDialog } from "./backup";
 import { findNote } from "./finder";
 import { settings } from "./settings";
@@ -392,7 +398,12 @@ function notify(s, part = false, changed = null, reset = false) {
     sidebar();
   }
 }
-function send(summary = false, confirmed = false) {
+function send(
+  summary = false,
+  confirmed = false,
+  review = false,
+  regenerate = false,
+) {
   if (saving(w)) return toast(tr("正在保存，请稍候"));
   if (w.running) return toast(tr("当前会话正在生成"));
   if (!Object.hasOwn(cfg.api_profiles, model()))
@@ -411,7 +422,7 @@ function send(summary = false, confirmed = false) {
         cfg.api_profiles[name] !== profile
       )
         throw Error(tr("接收模型有变化，请重新确认。"));
-      return send(summary, true);
+      return send(summary, true, review, regenerate);
     });
   if (!w.items.length) {
     if (w.mode === "vision" && loadingImages.has(w))
@@ -427,16 +438,62 @@ function send(summary = false, confirmed = false) {
       }
     }
     if (!authorized()) return;
-    w.items = (w.batch ? splitQuestions(w.draft) : [w.draft.trim()]).map(
-      thread,
-    );
-    if (!w.items.length) return toast(tr("请输入问题"));
-    return execute(w, w.items, model(), notify, false, stream);
+    const questions = w.batch ? splitQuestions(w.draft) : [w.draft.trim()];
+    if (!questions.length) return toast(tr("请输入问题"));
+    const begin = (selected = null) => {
+      if (
+        w !== current ||
+        w.running ||
+        w.items.length ||
+        model() !== name ||
+        cfg.api_profiles[name] !== profile
+      )
+        throw Error(tr("接收模型有变化，请重新确认。"));
+      w.items = questions.map(thread);
+      const items = selected
+        ? w.items.filter((_, j) => selected.has(j))
+        : w.items;
+      w.index = w.items.indexOf(items[0]);
+      execute(w, items, name, notify, false, stream);
+    };
+    if (
+      w.batch &&
+      (review ||
+        questions.length >= 10 ||
+        new Set(questions).size !== questions.length)
+    )
+      return previewBatch(w, questions, name + " · " + profile.model, begin);
+    return begin();
   }
   const t = active(w);
   if (summary && !t.messages.length) return;
   if (summary && t.summary && !t.summaryFile)
     return toast(tr("上次总结还未保存，请先重新保存总结"));
+  if (
+    summary &&
+    !regenerate &&
+    t.summary &&
+    t.summaryFile &&
+    t.summaryTurns === t.messages.length
+  ) {
+    modal(
+      tr("当前问答已有总结"),
+      `<p>${tr("问答没有变化。重新总结会再次调用模型并生成新文件。")}</p>
+       <button type="button" class="soft" id="existingSummary">${i("file-text")}${esc(tr("打开总结"))}</button>`,
+      () => {
+        if (w === current && active(w) === t) {
+          $("dialog").close();
+          send(true, false, false, true);
+        }
+      },
+      tr("重新总结"),
+    );
+    $("#existingSummary").onclick = () => {
+      $("dialog").close();
+      openDocument(t.summaryFile);
+    };
+    return;
+  }
   if (!summary && t.messages.length && !t.draft.trim())
     return $("#follow").focus();
   if (!authorized()) return;
@@ -753,6 +810,10 @@ async function act(a, v) {
     return $("#draft").focus();
   }
   if (w.batch) {
+    if (a === "previewBatch" && !w.items.length)
+      return send(false, false, true);
+    if (a === "blockedQuestion" && w.blocked)
+      return showQuestion(w.items.indexOf(w.blocked));
     if (a === "batchQueue")
       return queueDialog(w, showQuestion, resumeQuestions);
     if (a === "pendingQuestion") return showQuestion(Number(v));
@@ -886,7 +947,13 @@ document.onkeydown = (e) => {
   if (!e.ctrlKey) return;
   if (e.key === "Enter" && page === "home") {
     e.preventDefault();
-    send();
+    if (e.repeat || e.altKey || w.running) return;
+    if (
+      w.items.length &&
+      (!active(w)?.messages.length || !$("#follow") || $("#follow").disabled)
+    )
+      return;
+    send(false, false, w.batch && !w.items.length);
   }
   if (e.key === "n") {
     e.preventDefault();

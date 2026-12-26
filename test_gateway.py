@@ -143,6 +143,38 @@ class GatewayTests(unittest.TestCase):
                 )
         self.assertEqual(send.call_count, 1)
 
+    def test_stop_batch_for_shared_errors_but_keep_independent_replies(self):
+        with TemporaryDirectory() as d:
+            data = Path(d)
+            write_json(
+                data / "config.json", {**self.profile, "output_dir": str(data / "docs")}
+            )
+            api = Desktop(data, lambda: None)
+            options = {"mode": "keyword", "length": "medium", "custom_prompt": ""}
+            for reason, expected in [
+                ("HTTP 401 · unauthorized", True),
+                ("HTTP 400 · " + gateway.BAD_MODEL, True),
+                ("HTTP 429 · limited · Retry-After 65s", True),
+                (gateway.NO_KEY, True),
+                (gateway.NO_QUOTA, True),
+                ("HTTP 400 · " + gateway.CONTEXT, False),
+                ("HTTP 413 · too large", False),
+                ("HTTP 502 · gateway", False),
+                ("connection broken", False),
+            ]:
+                with (
+                    self.subTest(reason=reason),
+                    patch("core.chat.generate", side_effect=ValueError(reason)),
+                ):
+                    result = api.ask(
+                        "q", "默认接口", options, self.requests, "批量问答"
+                    )
+                    self.assertEqual(result.get("pause_batch", False), expected)
+                    self.assertNotIn(
+                        "pause_batch",
+                        api.ask("s", "默认接口", options, self.requests, "提问"),
+                    )
+
     def test_english_ui_preserves_custom_prompt_and_summary(self):
         with TemporaryDirectory() as d:
             data = Path(d)

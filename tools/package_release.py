@@ -59,6 +59,7 @@ PROJECT = [
     "test_workspace.mjs",
     "tests/backup.mjs",
     "tests/batch.mjs",
+    "tests/batchReview.mjs",
     "tests/benchmark.mjs",
     "tests/benchmark.py",
     "tests/branches.test.mjs",

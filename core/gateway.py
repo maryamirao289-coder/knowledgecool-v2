@@ -37,6 +37,30 @@ PERMANENT = (CONTEXT, BAD_MODEL, BAD_STREAM, NO_QUOTA)
 RETRYABLE = (408, 429, 500, 502, 503, 504)
 
 
+def blocks_queue(reason):
+    """The next independent question would hit the same provider restriction."""
+    head, _, detail = reason.partition(" · ")
+    if head.startswith("HTTP ") and head[5:] in (
+        "401",
+        "402",
+        "403",
+        "404",
+        "405",
+        "415",
+        "429",
+    ):
+        return True
+    return (detail or head).split(" · ")[0] in (
+        NO_KEY,
+        BAD_KEY,
+        BAD_MODEL,
+        BAD_TIMEOUT,
+        BAD_STREAM,
+        NO_QUOTA,
+        REDIRECT,
+    )
+
+
 def validate_key(key):
     # urllib's exception may include the header value. Validate before submission.
     if (

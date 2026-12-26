@@ -74,3 +74,42 @@
     display: none;
   }
 }
+.blockedBatch {
+  width: 100%;
+  min-width: 0;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--red);
+}
+.blockedBatch > span {
+  display: block !important;
+}
+#batchReview button {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+#reviewRows {
+  margin: 12px 0;
+  max-height: 43vh;
+}
+#reviewRows label {
+  cursor: pointer;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+#reviewRows label:has(:checked) {
+  background: var(--soft);
+}
+#reviewRows small:first-of-type {
+  min-width: 23px;
+}
+#reviewRows small {
+  flex: none;
+}
+#batchReview > small {
+  display: block;
+  margin-top: 5px;
+}

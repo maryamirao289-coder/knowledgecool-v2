@@ -19,6 +19,7 @@ from . import (
     media,
     metrics,
     model_catalog,
+    responses,
     sources,
 )
 from .pages import read_page
@@ -653,6 +654,11 @@ class Desktop:
                         )
                 row["failure"] = self._failure_code(exc)
                 result = {"error": reason}
+                if kind == "批量问答" and (
+                    gateway.blocks_queue(reason)
+                    or reason in (key_storage.UNAVAILABLE, responses.WEB_PAGE)
+                ):
+                    result["pause_batch"] = True
             if control.usage:
                 result["usage"] = control.usage
             if self._partial.get(uid):

@@ -11,10 +11,93 @@ export function draftCount(w) {
   const copies = questions.length - unique.length;
   el.innerHTML = `<small>${num(questions.length)} ${tr("个独立问题")}</small>
     ${copies ? b("dedup", "files", tr("移除重复") + " · " + copies, "soft") : ""}
+    ${questions.length ? b("previewBatch", "list", tr("预览并选题"), "soft") : ""}
     <small class="truncate">${tr("每行一题，依次发送。")}</small>`;
-  if (copies) icons();
+  if (questions.length) icons();
 }
 
+// Preview is local. Skipping an item leaves it in the queue for later rather
+// than silently deleting a draft. A long paste always gets a review step.
+export function previewBatch(w, questions, profile, run) {
+  if (!questions.length) return;
+  const selected = new Set(questions.keys());
+  const first = new Map();
+  questions.forEach((q, j) => {
+    if (!first.has(q)) first.set(q, j);
+  });
+  const limit = 80;
+  let offset = 0;
+  modal(
+    tr("预览并选题"),
+    `<div id="batchReview">
+      <div class="row wrap"><strong class="truncate grow" title="${esc(profile)}">${esc(profile)}</strong>
+        ${b("selectBatch", "", tr("全选"), "soft")}
+        ${b("clearBatch", "", tr("取消选择"))}
+        ${questions.length === first.size ? "" : b("uniqueBatch", "files", tr("仅选首次出现"), "soft")}
+      </div>
+      <div class="scroll" id="reviewRows"></div>
+      <div class="row">
+        <strong id="reviewNumber" class="grow" role="status"></strong>
+        ${questions.length > limit ? b("reviewPrev", "chevron-left", "", "icon", tr("上一页")) + "<small id='reviewPage'></small>" + b("reviewNext", "chevron-right", "", "icon", tr("下一页")) : ""}
+      </div>
+      <small>${tr("按原顺序独立请求，未勾选的题目留在队列中。")} ${tr(w.save ? "每题成功后自动保存完整会话。" : "本次未开启自动保存。")}</small>
+     </div>`,
+    () => {
+      if (!selected.size || w.running || w.items.length) return false;
+      run(selected.size === questions.length ? null : selected);
+    },
+    tr("仅生成所选"),
+  );
+  const list = $("#reviewRows"),
+    submit = $("dialog footer .primary");
+  function count() {
+    $("#reviewNumber").textContent =
+      tr("已选 ") + num(selected.size) + " / " + num(questions.length);
+    submit.disabled = !selected.size;
+  }
+  function render() {
+    list.innerHTML = questions
+      .slice(offset, offset + limit)
+      .map((q, j) => {
+        const n = offset + j,
+          copy = first.get(q) !== n;
+        return `<label class="row"><input type="checkbox" data-id="${n}" ${selected.has(n) ? "checked" : ""}>
+        <small>${n + 1}</small><span class="grow">${esc(q)}</span>
+        ${copy ? `<small class="red">${tr("重复")} · ${first.get(q) + 1}</small>` : ""}</label>`;
+      })
+      .join("");
+    list.scrollTop = 0;
+    if (questions.length > limit) {
+      $('[data-act="reviewPrev"]').disabled = offset === 0;
+      $('[data-act="reviewNext"]').disabled =
+        offset + limit >= questions.length;
+      $("#reviewPage").textContent =
+        1 + offset / limit + " / " + Math.ceil(questions.length / limit);
+    }
+    count();
+  }
+  list.onchange = (e) => {
+    const n = Number(e.target.dataset.id);
+    if (e.target.checked) selected.add(n);
+    else selected.delete(n);
+    count();
+  };
+  $("#batchReview").onclick = (e) => {
+    const action = e.target.closest("[data-act]")?.dataset.act;
+    if (!action) return;
+    if (action === "reviewPrev") offset -= limit;
+    else if (action === "reviewNext") offset += limit;
+    else {
+      selected.clear();
+      if (action === "selectBatch")
+        questions.forEach((_, j) => selected.add(j));
+      if (action === "uniqueBatch") first.forEach((j) => selected.add(j));
+    }
+    render();
+  };
+  render();
+  list.querySelector("input")?.focus();
+}
 export function progress(w) {
   const counts = {
     done: 0,
@@ -46,6 +129,7 @@ function phase(t) {
 export function batchBar(w) {
   if (!w.batch) return "";
   return `<div class="row wrap batchActions">
+    ${w.blocked && !w.running ? `<div class="row blockedBatch" role="status">${i("circle-stop")}<span class="grow truncate" title="${esc(tr(w.blocked.error))}">${tr("接口异常，已暂停队列")} · ${tr(w.blocked.error)}</span>${b("blockedQuestion", "", tr("查看此题"), "soft")}</div>` : ""}
     ${b("batchQueue", "list", tr("题目列表"))}
     ${b("previousQuestion", "chevron-left", "", "icon", tr("上一题"))}
     <small id="questionNumber"></small>

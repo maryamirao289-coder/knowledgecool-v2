@@ -1,4 +1,18 @@
 const en = {
+  预览并选题: "Review batch",
+  仅选首次出现: "Select unique questions",
+  "按原顺序独立请求，未勾选的题目留在队列中。":
+    "Selected questions run independently in order. Others stay in the queue.",
+  "每题成功后自动保存完整会话。":
+    "Each completed chat will be saved automatically.",
+  "本次未开启自动保存。": "Autosave is off.",
+  重复: "Duplicate",
+  "接口异常，已暂停队列": "Queue paused after a provider error",
+  查看此题: "View question",
+  当前问答已有总结: "This conversation is already summarized",
+  "问答没有变化。重新总结会再次调用模型并生成新文件。":
+    "The conversation is unchanged. A new summary makes another model request and creates another file.",
+  重新总结: "Summarize again",
   模型列表: "Models",
   撤销删除: "Undo deletion",
   保存后删除: "Will remove on save",

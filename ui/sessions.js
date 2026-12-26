@@ -93,6 +93,7 @@ export async function execute(
   w.stop = false;
   w.pause = false;
   w.remaining = items.length;
+  if (w.batch) w.blocked = null;
   try {
     for (const t of items) {
       if (w.stop || w.pause) break;
@@ -192,7 +193,13 @@ export async function execute(
           t.estimate ||= r.usage.estimated;
         }
         if (w.stop) throw Error("已中止");
-        if (r.error) throw Error(r.error);
+        if (r.error) {
+          if (w.batch && r.pause_batch && w.remaining > 0) {
+            w.pause = true;
+            w.blocked = t;
+          }
+          throw Error(r.error);
+        }
         const answer = {
           role: "assistant",
           content: r.answer,

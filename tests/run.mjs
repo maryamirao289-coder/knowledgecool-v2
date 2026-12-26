@@ -15,6 +15,7 @@ const cases = [
   "./views.mjs",
   "./backup.mjs",
   "./batch.mjs",
+  "./batchReview.mjs",
   "./dashboard.mjs",
   "./models.mjs",
   "./branches.mjs",
