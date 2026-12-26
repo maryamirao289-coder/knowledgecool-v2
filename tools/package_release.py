@@ -31,6 +31,7 @@ DOCS = [
     "docs/workbench.png",
     "docs/graph.png",
     "docs/reader.png",
+    "docs/study.png",
 ]
 PROJECT = [
     ".gitignore",
