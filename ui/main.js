@@ -223,7 +223,7 @@ function draw() {
       startFromNotes,
     });
   else if (page === "graph")
-    releaseView = graphView(main, { openDocument, go });
+    releaseView = graphView(main, { openDocument, go, startFromNotes });
   else if (page === "console") releaseView = consoleView(main, cfg, sessions);
   else if (w.items.length)
     releaseView = conversation(main, w, { draw, saveControls, connectSave });

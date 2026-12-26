@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "test:ui": "node test_ui.mjs && node test_workspace.mjs && node tests/catalog.mjs && node tests/learning.mjs && node tests/organizing.mjs",
+    "test:ui": "node test_ui.mjs && node test_workspace.mjs && node tests/catalog.mjs && node tests/learning.mjs && node tests/organizing.mjs && node tests/views.mjs",
     "benchmark": "node tests/benchmark.mjs",
     "build": "vite build ui --outDir ../ui-dist --emptyOutDir --base ./"
   },

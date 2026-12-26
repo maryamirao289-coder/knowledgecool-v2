@@ -79,6 +79,7 @@ def main():
             "excerpt",
             "change",
             "graph",
+            "graph_views",
             "install_example",
             "reference",
             "note",

@@ -1,4 +1,32 @@
 const en = {
+  视图: "Views",
+  图谱视图: "Graph views",
+  保存或打开图谱视图: "Save or open a graph view",
+  "视图保存在当前文档目录，记录节点位置、缩放、筛选和路径，不复制正文。":
+    "Views are saved in this library with positions, zoom, filters and paths. Note text is excluded.",
+  保存当前视图: "Save current view",
+  "例如 电机控制 · 两层关联": "Example: Motor control · 2 hops",
+  "输入新的名称可另存一份，也可以更新已有视图。":
+    "Enter a new name or update a saved view below.",
+  当前图谱没有可保存的节点: "There are no nodes to save in this view",
+  "请输入 1 到 60 个字符的视图名": "Use a name of 1 to 60 characters",
+  保存为新视图: "Save as new view",
+  个节点: "nodes",
+  确认删除视图: "Delete view",
+  确认更新布局: "Replace layout",
+  打开: "Open",
+  用当前布局更新此视图: "Replace with current layout",
+  删除视图: "Delete view",
+  "还没有已保存的视图。": "No saved views yet.",
+  "已有同名视图，请更换名称。": "A view with that name already exists.",
+  图谱视图不存在: "View not found",
+  "视图过多，请先删除不需要的视图。":
+    "View storage is full. Remove an unused view first.",
+  "图谱视图数据异常，已保留原文件。":
+    "Invalid graph view data. The original file was preserved.",
+  "部分节点或路径已变化，已打开可用的图谱。":
+    "Some nodes or paths changed. Available connections have been restored.",
+  "已打开视图 · ": "Restored view · ",
   快速打开: "Quick open",
   "输入文件名、路径或 #标签": "File name, path or #tag",
   只看收藏: "Favorites only",

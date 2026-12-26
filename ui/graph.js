@@ -25,6 +25,8 @@ import {
   category,
 } from "./relations";
 import { editor } from "./editor";
+import { namedViews } from "./views";
+import { remapPositions } from "./positions";
 import "./graph.css";
 
 const layers = [
@@ -49,6 +51,7 @@ const initial = () => ({
   overview: null,
   path: null,
   panel: true,
+  viewName: "",
 });
 let state = initial();
 export const resetGraph = () => {
@@ -63,7 +66,8 @@ export function remapGraph(changes) {
       target = rename(state.path.target);
     state.path = source && target ? { ...state.path, source, target } : null;
   }
-  state.overview = state.saved = null;
+  state.overview = remapPositions(state.overview, changes);
+  state.saved = remapPositions(state.saved, changes);
 }
 export function focusGraph(id) {
   state = { ...initial(), selected: id, focus: id };
@@ -82,7 +86,7 @@ const footer = () =>
     )
     .join("")}</div>`;
 
-export function graphView(main, { openDocument, go }) {
+export function graphView(main, { openDocument, go, startFromNotes }) {
   const s = state;
   let graph,
     data,
@@ -113,6 +117,7 @@ export function graphView(main, { openDocument, go }) {
           <small>${tr("虚线表示自动推测的关系，内容仅在本机分析。")}</small>
         </div>
       </div>
+      ${b("mapViews", "layers", tr("视图"), "viewsButton", tr("保存或打开图谱视图"))}
       ${b("mapExport", "download", "", "icon", tr("导出当前图谱视野为 PNG"))}
       ${b("refreshMap", "refresh-cw", "", "icon", tr("重新扫描文档"))}
       ${b("panel", "panel-right", "", "icon", tr("切换信息栏"))}
@@ -298,6 +303,7 @@ export function graphView(main, { openDocument, go }) {
           ${s.focus === node.id ? "" : b("focusNode", "focus", tr("聚焦"), "soft", "", node.id)}
           ${doc && !data.warning ? b("linkDoc", "link-2", tr("关联文档"), "", "", "" + node.id) : ""}
           ${doc && shown.nodes.size > 1 ? b("findPath", "waypoints", tr("查找路径"), "", "", "" + node.id) : ""}
+          ${doc ? b("askNode", "book-open", tr("引用笔记提问"), "", "", node.id) : ""}
           ${node.kind !== "folder" ? b("askKeyword", "message-circle", tr("用关键词提问"), "", tr("仅将名称带入新会话，确认后发送"), node.label) : ""}
         </div></div>
         ${relationList(graph, node.id, "pickNode", { layers: s.layers, nodes: shown.nodes }, limits)}
@@ -339,6 +345,31 @@ export function graphView(main, { openDocument, go }) {
       </div>`;
     }
     icons();
+  }
+  function openView(view, name) {
+    if (!current()) return;
+    const { layout, layers: enabled, ...options } = view;
+    if (options.folder && !data.folders.includes(options.folder))
+      options.folder = "";
+    const expectedFocus = options.focus;
+    const expectedPath = options.path;
+    Object.assign(s, options, {
+      layers: new Set(enabled),
+      query: "",
+      saved: { ...layout, explicit: true },
+      overview: null,
+      viewName: name,
+    });
+    $("#mapFolder").value = s.folder;
+    $("#isolated").checked = s.isolated;
+    for (const el of root.querySelectorAll("[data-layer]"))
+      el.checked = s.layers.has(el.dataset.layer);
+    search.value = "";
+    results.hidden = true;
+    render(true);
+    if ((expectedPath && !route) || (expectedFocus && !s.focus))
+      toast(tr("部分节点或路径已变化，已打开可用的图谱。"));
+    else toast(tr("已打开视图 · ") + name);
   }
   function render(restore = false) {
     if (!current()) return;
@@ -449,7 +480,7 @@ export function graphView(main, { openDocument, go }) {
         { "": tr("全部文件夹"), ...identity(data.folders) },
         s.folder,
       );
-      if (board) s.saved = board.snapshot();
+      if (board) s.saved = { ...board.snapshot(), explicit: !!s.viewName };
       else board = mapCanvas(canvas, { select: pick, open });
       render(true);
     } catch (err) {
@@ -534,6 +565,12 @@ export function graphView(main, { openDocument, go }) {
       return;
     }
     if (!board) return;
+    if (a === "mapViews") {
+      if (canvas.dataset.layout !== "ready")
+        return toast(tr("正在整理文档关系…"));
+      return namedViews(s, board.snapshot(), openView);
+    }
+    if (a === "askNode") return startFromNotes([v]);
     if (a === "mapExport") {
       const png = board.image();
       if (!png) return toast(tr("正在整理文档关系…"));
@@ -605,6 +642,7 @@ export function graphView(main, { openDocument, go }) {
     if (a === "fit") return board.fit();
     if (a === "relayout") {
       s.saved = null;
+      s.viewName = "";
       render();
       if (route) board.fitPath();
       return;
@@ -630,7 +668,7 @@ export function graphView(main, { openDocument, go }) {
     disposed = true;
     clearTimeout(panelTimer);
     if (board) {
-      s.saved = board.snapshot();
+      s.saved = { ...board.snapshot(), explicit: !!s.viewName };
       board.destroy();
     }
   };

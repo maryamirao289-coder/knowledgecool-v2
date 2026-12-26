@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from . import views
 from .graph import MAX_INDEX_BYTES, build_graph, label, normalize, parse
 from .search import SCOPES, match_file, match_text, rank
 from .sources import bibliography
@@ -323,6 +324,13 @@ class Library:
             raise ValueError("文档元数据格式异常")
         return meta
 
+    def graph_views(self, action, name="", payload=None):
+        meta = self.meta()
+        result = views.request(meta, action, name, payload)
+        if action in ("create", "replace", "remove"):
+            write_json(self.metadata, meta)
+        return result
+
     def _read_records(self):
         """Fall back to text-only browsing. Mutations still require valid meta()."""
         try:
@@ -572,6 +580,7 @@ class Library:
         if not plan:
             return {}
         paths = {self.key(source): self.key(target) for source, target in plan.items()}
+        views.remap(docs, paths)
         records = docs["documents"]
         for key, new in paths.items():
             record = records.pop(key, {})
@@ -624,6 +633,7 @@ class Library:
             finally:
                 if deleted:
                     self._invalidate(*deleted)
+                    views.remap(docs, {k: "" for k in deleted})
                     for key in deleted:
                         records.pop(key, None)
                     for rec in records.values():

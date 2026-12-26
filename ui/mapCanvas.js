@@ -1,3 +1,4 @@
+import { mergePositions } from "./positions";
 import { tr } from "./lang";
 import { layout } from "./layout";
 
@@ -432,13 +433,17 @@ export function mapCanvas(canvas, options) {
         )
         .sort(),
     ]);
+    const explicit =
+      saved?.explicit && saved.positions.some(([id]) => graph.nodes.has(id));
     const reuse =
       saved &&
-      saved.topology === topology &&
+      (explicit || saved.topology === topology) &&
       saved.positions.length === graph.nodes.size &&
       saved.positions.every(([id]) => graph.nodes.has(id));
     function ready(coords) {
       if (disposed || current !== graph) return;
+      if (explicit && !reuse)
+        coords = mergePositions(coords, saved.positions, graph.neighbors);
       const locations = new Map(coords.map(([id, x, y]) => [id, { x, y }]));
       for (const item of items) {
         const n = graph.nodes.get(item.id);
@@ -455,7 +460,7 @@ export function mapCanvas(canvas, options) {
         kind: e.kind,
         edge: e,
       }));
-      if (reuse) {
+      if (reuse || explicit) {
         zoom = saved.zoom;
         tx = saved.tx + (width - saved.width) / 2;
         ty = saved.ty + (height - saved.height) / 2;
@@ -466,7 +471,7 @@ export function mapCanvas(canvas, options) {
       } else fit();
       container.classList.remove("layingOut");
       canvas.dataset.layout = "ready";
-      if (!reuse && routeIds) fitPath();
+      if (!reuse && routeIds && !(explicit && saved.changed)) fitPath();
       if (pendingSelect) center(pendingSelect.id, pendingSelect.reset);
       cache = null;
     }

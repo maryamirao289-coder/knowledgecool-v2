@@ -180,6 +180,10 @@ class Desktop:
         with self._files:
             return self._library.graph(refresh)
 
+    def graph_views(self, action, name="", payload=None):
+        with self._files:
+            return self._library.graph_views(action, name, payload)
+
     def install_example(self):
         with self._files:
             return examples.install(self._library.root)

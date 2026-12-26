@@ -578,3 +578,41 @@ main.graph {
 #routeResults input {
   width: auto;
 }
+#viewList {
+  max-height: 42vh;
+  min-height: 38px;
+}
+.viewEntry {
+  border-top: 1px solid var(--line);
+  padding: 12px 5px;
+}
+.viewEntry.current strong {
+  color: var(--active);
+}
+.viewEntry strong,
+.viewEntry small {
+  display: block;
+}
+.viewEntry small {
+  margin-top: 4px;
+}
+.viewEntry button {
+  font-size: 13px;
+  padding: 7px 9px;
+}
+@media (max-width: 1120px) {
+  .mapToolbar .viewsButton {
+    font-size: 0;
+    gap: 0;
+    padding: 8px;
+  }
+}
+@media (max-width: 940px) {
+  .mapToolbar .layerControl > button {
+    font-size: 0;
+    gap: 0;
+  }
+  .mapToolbar {
+    gap: 5px;
+  }
+}
