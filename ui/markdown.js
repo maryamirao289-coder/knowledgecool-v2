@@ -1,4 +1,6 @@
 import { tr } from "./lang";
+import { latex, copyRichSelection } from "./formulas";
+import "./formulas.css";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import katex from "katex";
@@ -6,10 +8,12 @@ import "katex/dist/katex.min.css";
 import hljs from "highlight.js/lib/common";
 import { button, esc, copy } from "./view";
 
+document.addEventListener("copy", copyRichSelection);
+
 function math(block) {
   const pattern = block
     ? /^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n|$)/
-    : /^(?:\\\((.+?)\\\)|\$\$(.+?)\$\$|\$(?!\s)((?:\\.|[^$\n])+?)\$(?!\d)|\\\[(.+?)\\\])/;
+    : /^(?:\\\((.+?)\\\)|\$\$(.+?)\$\$|\$(?![$\s])((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)|\\\[(.+?)\\\])/;
   return {
     name: block ? "blockMath" : "inlineMath",
     level: block ? "block" : "inline",
@@ -136,14 +140,31 @@ function renderMarkdown(node, source, query, onReference) {
       };
     });
   node.querySelectorAll("[data-formula]").forEach((el) => {
-    katex.render(el.dataset.formula, el, {
-      displayMode: el.dataset.display === "1",
-      throwOnError: false,
-      trust: false,
-      strict: "ignore",
-      maxSize: 20,
-      maxExpand: 600,
-    });
+    try {
+      katex.render(el.dataset.formula, el, {
+        displayMode: el.dataset.display === "1",
+        throwOnError: false,
+        trust: false,
+        strict: "ignore",
+        maxSize: 20,
+        maxExpand: 600,
+      });
+    } catch {
+      el.textContent = latex(el);
+    }
+    if (el.dataset.display === "1") {
+      el.insertAdjacentHTML(
+        "beforeend",
+        button(
+          "copyFormula",
+          "copy",
+          "",
+          "icon mathCopy",
+          tr("复制 LaTeX 公式"),
+        ),
+      );
+      el.lastElementChild.onclick = () => copy(latex(el));
+    }
   });
   node.querySelectorAll("pre code").forEach((el) => {
     const code = el.textContent;
@@ -190,7 +211,7 @@ export function highlight(node, query) {
   const targets = [];
   while (walker.nextNode()) {
     const text = walker.currentNode;
-    if (!text.parentElement.closest(".katex,.codecopy,mark"))
+    if (!text.parentElement.closest(".katex,.codecopy,.mathCopy,mark"))
       targets.push(text);
   }
   const terms = [...new Set(query.trim().split(/\s+/))].sort(

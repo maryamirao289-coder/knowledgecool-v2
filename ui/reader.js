@@ -1,4 +1,5 @@
 import { tr } from "./lang";
+import { headingText, selectionText } from "./formulas";
 import { api, i, esc, button as b, icons, toast, copy } from "./view";
 import { render, highlight, clearHighlight, largeDocument } from "./markdown";
 import { relationList, linkDialog, unlinkDialog, pretty } from "./relations";
@@ -94,7 +95,7 @@ export function display(
   function toSection(section) {
     if (!section) return;
     const idx = headings.findIndex(
-      (h) => sectionKey(h.innerText) === sectionKey(section),
+      (h) => sectionKey(headingText(h)) === sectionKey(section),
     );
     if (idx < 0) toast(tr("未找到对应章节") + " · " + section);
     else jump(idx);
@@ -196,7 +197,7 @@ export function display(
     headings
       .map(
         (h, j) =>
-          `<button style="padding-left:${10 + (+h.tagName[1] - titleLevel) * 10}px" data-act="jump" data-val="${j}">${esc(h.innerText)}</button>`,
+          `<button style="padding-left:${10 + (+h.tagName[1] - titleLevel) * 10}px" data-act="jump" data-val="${j}">${esc(headingText(h))}</button>`,
       )
       .join("");
   const outlineButtons = [...toc.querySelectorAll("button")];
@@ -288,12 +289,7 @@ export function display(
         openFind();
         break;
       case "askNote": {
-        const sel = window.getSelection();
-        const inside =
-          sel?.rangeCount &&
-          article.contains(sel.getRangeAt(0).commonAncestorContainer);
-        const part = inside ? sel.toString().trim() : "";
-        startFromNotes([key], part);
+        startFromNotes([key], selectionText(article).trim());
         break;
       }
       case "copyDoc":

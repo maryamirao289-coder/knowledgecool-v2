@@ -1,4 +1,5 @@
 const en = {
+  "复制 LaTeX 公式": "Copy LaTeX formula",
   会话分支: "Conversation branches",
   "从任意回答创建临时分支，保留到该轮的对话，或改写当轮问题。侧栏的搜索可跨会话定位回答。":
     "Branch from any answer to continue or revise a question. Use sidebar search to jump across open chats.",

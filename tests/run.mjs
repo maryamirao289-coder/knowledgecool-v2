@@ -4,6 +4,7 @@ const cases = [
   "../test_workspace.mjs",
   "./catalog.mjs",
   "./learning.mjs",
+  "./formulas.mjs",
   "./organizing.mjs",
   "./views.mjs",
   "./backup.mjs",

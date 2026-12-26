@@ -1,0 +1,44 @@
+article [data-formula][data-display="1"] {
+  position: relative;
+  display: block;
+  padding-inline: 28px;
+  margin: 0.65em 0;
+  max-width: 100%;
+}
+article [data-formula] .katex-display {
+  margin: 0;
+}
+.mathCopy {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 5px;
+  user-select: none;
+  color: var(--muted);
+  opacity: 0.55;
+}
+.mathCopy svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+[data-formula]:hover .mathCopy,
+.mathCopy:focus-visible {
+  opacity: 1;
+  color: var(--active);
+  background: var(--soft);
+}
+.codecopy {
+  user-select: none;
+}
+article .katex-error {
+  display: inline-block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: Consolas, monospace;
+  color: var(--red) !important;
+}
+@media (forced-colors: active) {
+  .mathCopy {
+    opacity: 1;
+  }
+}
