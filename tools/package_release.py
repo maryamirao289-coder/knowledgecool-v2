@@ -28,6 +28,7 @@ DOCS = [
     "CHANGELOG.md",
     "LICENSE",
     "docs/verification.md",
+    "docs/workbench.png",
     "docs/graph.png",
     "docs/reader.png",
 ]
