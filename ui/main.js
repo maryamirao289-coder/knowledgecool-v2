@@ -58,6 +58,7 @@ import { draftCount, editFailed, queueDialog, updateBatch } from "./batch";
 import { backupDialog } from "./backup";
 import { findNote } from "./finder";
 import { settings } from "./settings";
+import { study } from "./study";
 import { consoleView } from "./dashboard";
 import { help } from "./help";
 import { hasUnsavedChat, needsExitWarning } from "./unsaved";
@@ -152,6 +153,7 @@ function sidebar() {
    ["home", "layers", tr("工作台")],
    ["library", "library", tr("我的文档")],
    ["graph", "waypoints", tr("知识图谱")],
+   ["study", "graduation-cap", tr("复习")],
    ["console", "chart-no-axes-column", tr("控制台")],
  ]
    .map(([p, icon, label]) => b(p, icon, label, p === page ? "selected" : ""))
@@ -163,7 +165,7 @@ function sidebar() {
 }
 function top() {
   $("#bar").innerHTML =
-    `<strong>${{ home: tr("工作台"), library: tr("我的文档"), graph: tr("知识图谱"), console: tr("控制台") }[page]}</strong>
+    `<strong>${{ home: tr("工作台"), library: tr("我的文档"), graph: tr("知识图谱"), study: tr("复习"), console: tr("控制台") }[page]}</strong>
  <div class="grow"></div>${b("finder", "search", tr("快速打开") + "   Ctrl P", "openFinder")}<label class="model">${i("cpu")}${select("model", identity(Object.keys(cfg.api_profiles)), model())}</label>
  ${select("language", { zh: "简体中文", en: "English" }, cfg.language || "zh")}${b("theme", "palette", tr("外观"))}`;
   $("#language").onchange = async (e) => {
@@ -233,6 +235,7 @@ function draw() {
     });
   else if (page === "graph")
     releaseView = graphView(main, { openDocument, go, startFromNotes });
+  else if (page === "study") releaseView = study(main, openDocument);
   else if (page === "console") releaseView = consoleView(main, cfg, sessions);
   else if (w.items.length)
     releaseView = conversation(main, w, { draw, saveControls, connectSave });
@@ -456,7 +459,8 @@ function close(s) {
   draw();
 }
 async function act(a, v) {
-  if (["home", "library", "graph", "console"].includes(a)) return go(a);
+  if (["home", "library", "graph", "study", "console"].includes(a))
+    return go(a);
   if (a === "findChat")
     return findChat([w, ...sessions.filter((s) => s !== w)], (hit, term) => {
       persist(w);

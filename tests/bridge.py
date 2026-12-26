@@ -86,6 +86,7 @@ def main():
             "change",
             "graph",
             "graph_views",
+            "review",
             "backup",
             "install_example",
             "reference",

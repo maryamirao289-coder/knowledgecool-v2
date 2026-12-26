@@ -1,3 +1,4 @@
+import { cardDialog } from "./cards";
 import { tr } from "./lang";
 import { headingText, selectionText } from "./formulas";
 import { api, i, esc, button as b, icons, toast, copy } from "./view";
@@ -37,6 +38,7 @@ export function display(
     ${button("favorite", "star", favorite ? "取消收藏" : "收藏此篇", favorite ? "on" : "")}
     ${md && !chunk ? b("raw", s.raw ? "eye" : "code-2", s.raw ? tr("预览") : tr("原文"), "readerRaw") : ""}
     ${button("askNote", "message-circle", "引用选区或当前笔记提问")}
+    ${button("noteCard", "graduation-cap", "用选区或当前笔记制卡")}
     ${button("findInNote", "search", "文内查找  Ctrl F")}
     ${button("editNote", "file-pen-line", "编辑笔记")}
     ${button("copyDoc", "copy", copyLabel, "wideAction")}
@@ -108,7 +110,10 @@ export function display(
       if (next !== chunk.index) pageTo(next);
     };
   }
-  $('[data-act="askNote"]').onmousedown = (e) => e.preventDefault();
+  for (const el of reader.querySelectorAll(
+    '[data-act="askNote"],[data-act="noteCard"]',
+  ))
+    el.onmousedown = (e) => e.preventDefault();
   let headings = [],
     graph,
     loadId = 0;
@@ -330,6 +335,23 @@ export function display(
         s.raw = true;
         pageTo(null, true);
         break;
+      case "noteCard": {
+        const selected = selectionText(article).trim();
+        if (
+          !selected &&
+          (chunk || source.length > 24000 || Array.from(source).length > 12000)
+        ) {
+          toast(tr("长文档请先选中一段内容再制卡。"));
+          break;
+        }
+        cardDialog({
+          front: pretty(key),
+          back: selected || source,
+          source: key,
+          deck: Array.from(parent.split("/").at(-1)).slice(0, 40).join(""),
+        });
+        break;
+      }
       case "askNote": {
         startFromNotes([key], selectionText(article).trim());
         break;

@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 
-from . import views
+from . import review, views
 from .storage import Library, _fingerprint, _inventory, now_stamp
 
 FORMAT = "KnowledgeCool.library.1"
@@ -76,6 +76,11 @@ def _metadata(meta):
         }
     if layouts:
         output["views"] = layouts
+    if cards := review.clean(meta):
+        for item in cards.values():
+            if item["source"]:
+                _name(item["source"])
+        output["cards"] = cards
     return output
 
 
@@ -98,6 +103,7 @@ def _info(count, dirs, total, meta, date=""):
         "folders": len(dirs),
         "size": total,
         "views": len(meta.get("views", {})),
+        "cards": len(meta.get("cards", {})),
         "created": date,
     }
 
@@ -135,7 +141,10 @@ def create(library, target):
     _require(not path.exists(), "目标文件已存在，请更换文件名。")
     files, dirs, total = _catalog(library)
     meta = _metadata(library.meta())
-    _require(files or dirs or meta.get("views"), "文档库为空，暂无可备份的内容。")
+    _require(
+        files or dirs or meta.get("views") or meta.get("cards"),
+        "文档库为空，暂无可备份的内容。",
+    )
     created = datetime.now().isoformat(timespec="seconds")
     with TemporaryDirectory(prefix=".kc-backup-", dir=path.parent) as temp:
         stage = Path(temp) / "backup.zip"

@@ -258,6 +258,10 @@ class Desktop:
         with self._files:
             return self._library.graph(refresh)
 
+    def review(self, action, data=None):
+        with self._files:
+            return self._library.review(action, data)
+
     def graph_views(self, action, name="", payload=None):
         with self._files:
             return self._library.graph_views(action, name, payload)

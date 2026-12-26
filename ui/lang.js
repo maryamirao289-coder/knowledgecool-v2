@@ -1,4 +1,69 @@
 const en = {
+  "从问答或笔记中选中内容制卡，保存到当前文档库。空格翻看答案，数字 1 至 4 安排复习。删除来源笔记会保留卡片。":
+    "Make a card from a selection in an answer or note. Press Space to reveal the answer and 1–4 to schedule the next review. Cards stay in this library even when their source is deleted.",
+  "已制作的复习卡和独立导出文件会保留。":
+    "Saved study cards and separate exports will remain.",
+  复习: "Study",
+  制卡: "Make card",
+  制作复习卡: "Make a study card",
+  编辑复习卡: "Edit study card",
+  删除复习卡: "Delete study card",
+  用选区或当前笔记制卡: "Make a card from the selection or note",
+  用本轮问答制作复习卡: "Make a card from this turn or a selection",
+  "长文档请先选中一段内容再制卡。": "Select a passage in this long note first.",
+  "正面 · 提问": "Front · Question",
+  "背面 · 答案（支持 Markdown 和公式）":
+    "Back · Answer (Markdown and math supported)",
+  "例如，PWM 的占空比怎么计算？": "How do you calculate the PWM duty cycle?",
+  写下想记住的知识点: "What would you like to remember?",
+  卡组: "Deck",
+  来源笔记: "Source note",
+  "保存为当前文档库中的独立明文副本，随备份保留。不会调用模型。":
+    "Saved as a separate plain-text copy in this library and its backups. No API calls.",
+  "请填写正面和背面。": "Fill in both sides of the card.",
+  "卡片过长，请精简后保存。": "Shorten the card before saving.",
+  已保存到复习: "Card saved to Study",
+  保存卡片: "Save card",
+  正面: "Question",
+  背面: "Answer",
+  "卡组名称最多 40 个字符": "Deck names can have up to 40 characters",
+  张复习卡: "cards",
+  我的复习卡: "Study cards",
+  新建卡片: "New card",
+  待复习: "Due",
+  全部卡片: "All",
+  搜索正面或答案: "Find questions or answers",
+  全部卡组: "All decks",
+  今日已复习: "Reviewed today",
+  全库待复习: "Due in library",
+  新卡: "New",
+  没有符合条件的卡片: "No matching cards",
+  撤销上次安排: "Undo schedule",
+  从一个问题开始: "Start with a question",
+  这组卡片已复习完: "All caught up",
+  "在回答或笔记中选中想记住的内容，点击「制卡」。也可以直接写一张。":
+    "Select text in an answer or note and click Make card, or write your own.",
+  "更换搜索词或卡组试试。": "Try another search or deck.",
+  下次复习: "Next review",
+  制作第一张卡片: "Create your first card",
+  查看全部卡片: "View all cards",
+  复习日期: "Due",
+  已复习: "Reviews",
+  跳过: "Skip",
+  明天: "Tomorrow",
+  "3 天后": "3 days",
+  "7 天后": "7 days",
+  "30 天后": "30 days",
+  显示答案: "Show answer",
+  "卡片和复习进度将永久删除，来源笔记与会话保持不变。":
+    "This permanently deletes the card and its progress. Notes and chats stay intact.",
+  "复习卡数据有误，请检查知识库元数据。":
+    "Invalid study cards. Check the library metadata.",
+  "复习卡已达到本库容量上限，请精简内容后重试。":
+    "Study card capacity reached. Shorten or remove existing cards.",
+  "卡片已被修改或删除，请刷新后重试。":
+    "The card changed or was deleted. Refresh and try again.",
+  未知复习操作: "Unknown study action",
   分页原文: "Text pages",
   跳到页码: "Go to page",
   复制本页: "Copy this page",
@@ -163,8 +228,8 @@ const en = {
   "请在当前库之外选择一个父目录。软件会校验文件并在其中新建独立目录，不覆盖现有笔记。":
     "Choose a parent folder outside the current library. Files are verified before a separate folder is created. Existing notes stay untouched.",
   当前文档目录: "Current library",
-  "包含当前目录的 Markdown、TXT、文件夹、标签、收藏、关联和图谱视图。不会打包软件设置、API 密钥配置、常驻会话或用量记录。":
-    "Includes Markdown and TXT files, folders, tags, favorites, links and graph views. Excludes app settings, API credentials, pinned chats and usage records.",
+  "包含当前目录的 Markdown、TXT、文件夹、标签、收藏、关联、图谱视图和复习卡。不会打包软件设置、API 密钥配置、常驻会话或用量记录。":
+    "Includes Markdown and TXT files, folders, tags, favorites, links, graph views and study cards. Excludes app settings, API credentials, pinned chats and usage records.",
   "ZIP 未加密。正文中自行写入的敏感信息也会保留。点号开头的目录、符号链接和图片附件不包含在内。":
     "The ZIP is unencrypted and includes anything written in your notes. Dot folders, symbolic links and image attachments are excluded.",
   创建本地备份: "Create backup",

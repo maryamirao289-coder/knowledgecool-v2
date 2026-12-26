@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import views
+from . import review, views
 from .graph import MAX_INDEX_BYTES, build_graph, label, normalize, parse
 from .search import SCOPES, match_file, match_text, rank
 from .sources import bibliography
@@ -328,6 +328,15 @@ class Library:
             raise ValueError("文档元数据格式异常")
         return meta
 
+    def review(self, action, data=None):
+        meta = self.meta()
+        if action == "create" and isinstance(data, dict) and data.get("source"):
+            data = dict(data, source=self.key(self.resolve(data["source"])))
+        result = review.request(meta, action, data)
+        if action != "list":
+            write_json(self.metadata, meta)
+        return result
+
     def graph_views(self, action, name="", payload=None):
         meta = self.meta()
         result = views.request(meta, action, name, payload)
@@ -585,6 +594,7 @@ class Library:
             return {}
         paths = {self.key(source): self.key(target) for source, target in plan.items()}
         views.remap(docs, paths)
+        review.remap(docs, paths)
         records = docs["documents"]
         for key, new in paths.items():
             record = records.pop(key, {})
@@ -637,7 +647,9 @@ class Library:
             finally:
                 if deleted:
                     self._invalidate(*deleted)
-                    views.remap(docs, {k: "" for k in deleted})
+                    changes = {k: "" for k in deleted}
+                    views.remap(docs, changes)
+                    review.remap(docs, changes)
                     for key in deleted:
                         records.pop(key, None)
                     for rec in records.values():

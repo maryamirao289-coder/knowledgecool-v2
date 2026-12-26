@@ -401,7 +401,7 @@ export function library(
     const folders = { "": tr("文档根目录"), ...identity(data.folders) };
     const parent = s.key.split("/").slice(0, -1).join("/");
     let body = del
-      ? `<p>${english() ? `Move ${keys.length} documents to the Recycle Bin?` : `将以下 ${keys.length} 篇文档移至 Windows 回收站？`}</p><div class="paths">${keys.map(esc).join("<br>")}</div>`
+      ? `<p>${english() ? `Move ${keys.length} documents to the Recycle Bin?` : `将以下 ${keys.length} 篇文档移至 Windows 回收站？`}</p><div class="paths">${keys.map(esc).join("<br>")}</div><small>${tr("已制作的复习卡和独立导出文件会保留。")}</small>`
       : a === "move"
         ? select("value", folders, parent)
         : a === "mkdir"

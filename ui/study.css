@@ -1,0 +1,343 @@
+dialog:has(.makeCard) {
+  width: min(660px, 95vw);
+}
+.makeCard {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.makeCard textarea {
+  border-radius: 10px;
+  padding: 10px 12px;
+  line-height: 1.6;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  resize: vertical;
+  width: 100%;
+  max-height: 50vh;
+}
+.makeCard textarea:focus {
+  border-color: var(--active);
+}
+.makeCard small {
+  line-height: 1.6;
+}
+.makeCard .row .field {
+  min-width: 150px;
+  max-width: 46%;
+}
+#cardDiscard[hidden],
+#studyPages[hidden] {
+  display: none;
+}
+#cardCount {
+  position: static;
+}
+main.study {
+  padding: clamp(12px, 2vw, 30px);
+  overflow: hidden;
+}
+.studyWrap {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  height: 100%;
+  max-width: 1500px;
+  margin: auto;
+}
+.studyHead {
+  padding: 0 4px;
+}
+.studyHead strong {
+  font-size: 19px;
+}
+.studyGrid {
+  display: grid;
+  grid-template-columns: minmax(238px, 27%) minmax(0, 1fr);
+  gap: 18px;
+  min-height: 0;
+}
+.studyList,
+.studyStage {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.studyFilters {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.studyFilters > div {
+  background: var(--fade);
+  border-radius: 12px;
+  gap: 4px;
+  padding: 4px;
+}
+.studyFilters button {
+  flex: 1;
+  font-size: 13px;
+  padding: 6px 3px;
+}
+.studyFilters [aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 2px 5px #141f4011;
+  color: var(--active);
+  font-weight: 650;
+}
+.studyFilters .search {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.studyFilters .search:focus-within {
+  border-color: var(--active);
+}
+.studyFilters input {
+  flex: 1;
+}
+#studyRows {
+  padding: 8px;
+  scroll-padding: 6px;
+}
+#studyRows > small {
+  display: block;
+  padding: 16px;
+  text-align: center;
+}
+#studyRows button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+  white-space: normal;
+  text-align: left;
+  padding: 13px 14px;
+  margin-bottom: 4px;
+}
+#studyRows button > span {
+  font-weight: 550;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+#studyRows .row {
+  font-size: 12px;
+}
+#studyRows button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--active);
+  box-shadow: inset 3px 0 var(--active);
+}
+#studyRows button[aria-pressed="true"] small {
+  color: inherit;
+}
+#studyPages {
+  border-top: 1px solid var(--line);
+  padding: 6px;
+  justify-content: center;
+}
+.studyToolbar {
+  padding: 11px 20px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.studyToolbar small {
+  white-space: nowrap;
+}
+.studyToolbar button {
+  color: var(--muted);
+}
+.studyToolbar button:hover {
+  color: var(--active);
+}
+.studyToolbar [data-act="deleteCard"]:hover {
+  color: var(--red);
+}
+#studyContent {
+  padding: clamp(20px, 3vw, 54px) clamp(20px, 4vw, 80px);
+  display: flex;
+  flex-direction: column;
+  outline-offset: -3px;
+  user-select: text;
+}
+.cardText {
+  margin: auto 0;
+}
+.cardText > small,
+.answerDivider > small {
+  color: var(--active);
+  font-weight: 650;
+}
+.answerDivider {
+  border-top: 1px solid var(--line);
+  margin: 28px 0 0;
+  padding-top: 24px;
+}
+#studyFront {
+  font-size: clamp(19px, 1.75vw, 26px);
+  font-weight: 600;
+  line-height: 1.55;
+  margin-top: 14px;
+}
+#studyFront h1,
+#studyFront h2,
+#studyFront h3 {
+  font-size: 1.15em;
+}
+#studyBack {
+  margin-top: 12px;
+}
+#studyFront p:last-child,
+#studyBack p:last-child {
+  margin-bottom: 0;
+}
+.studyFoot {
+  padding: 12px clamp(16px, 2.3vw, 38px) 22px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+.studyFoot .row button {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 5px 6px;
+}
+.studyFoot .row button:hover {
+  color: var(--active);
+}
+.studyFoot > .row {
+  min-height: 34px;
+}
+.studyFoot .primary {
+  height: 46px;
+}
+.studyFoot kbd {
+  border: 1px solid #ffffff88;
+  border-radius: 5px;
+  padding: 1px 5px;
+  font:
+    12px "Segoe UI",
+    sans-serif;
+}
+.studyGrade {
+  display: grid;
+  grid-template-columns: auto repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+}
+.studyGrade button {
+  border: 1px solid var(--line);
+  height: 46px;
+  padding: 4px 8px;
+  color: var(--active);
+  background: var(--soft);
+}
+.studyGrade button:hover,
+.studyGrade button:focus-visible {
+  background: var(--solid);
+  color: white;
+}
+.studyEmpty {
+  grid-row: 1/-1;
+  margin: auto;
+  max-width: min(100%, 470px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.studyEmpty p {
+  color: var(--muted);
+  line-height: 1.9;
+}
+.studyEmpty .row {
+  justify-content: center;
+}
+.studyGlyph {
+  border-radius: 24px;
+  background: var(--soft);
+  color: var(--active);
+  width: 78px;
+  height: 78px;
+  display: grid;
+  place-items: center;
+}
+.studyGlyph svg.lucide {
+  width: 38px;
+  height: 38px;
+  stroke-width: 1.6;
+}
+@media (max-width: 1160px) {
+  .studyWrap,
+  .studyGrid {
+    gap: 12px;
+  }
+  main.study {
+    padding: 14px;
+  }
+  .studyFilters {
+    padding: 10px;
+  }
+  .studyGrade {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .studyGrade small {
+    grid-column: 1/-1;
+  }
+  .studyGrade button {
+    font-size: 13px;
+    height: 40px;
+  }
+  .studyToolbar {
+    gap: 4px;
+    padding: 8px 10px;
+  }
+  .studyFoot {
+    padding: 10px 14px 16px;
+    gap: 6px;
+  }
+}
+@media (max-height: 760px) {
+  #side .brand {
+    height: 62px;
+  }
+  #side .new {
+    margin-bottom: 10px;
+  }
+  #side nav {
+    padding-bottom: 8px;
+  }
+  #side nav button,
+  #side footer button {
+    padding-block: 7px;
+  }
+  #side .minor {
+    padding-block: 8px 4px;
+  }
+  #side footer {
+    padding-top: 5px;
+  }
+  .makeCard {
+    gap: 8px;
+  }
+  .makeCard #cardBack {
+    height: 19vh;
+  }
+}

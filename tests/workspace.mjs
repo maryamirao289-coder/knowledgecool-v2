@@ -66,7 +66,7 @@ export async function workspaceTests(run) {
         await page.screenshot({
           timeout: 22000,
           path: ".qa/" + name + ".png",
-          style: "#toast{visibility:hidden}",
+          style: "#toast{display:none!important}",
         });
       };
       await page.waitForSelector("#draft");

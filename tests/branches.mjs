@@ -49,6 +49,15 @@ await workspaceTests(async ({ rpc, page, click, shot, errors }) => {
     await ask("PWM", 1);
     await ask("用它给 LED 调光时，频率怎么选？", 2);
     await ask("频率越高越好吗？", 3);
+    await page.click('[data-act="answerCard"][data-val="3"]');
+    assert.equal(
+      await page.inputValue("#cardFront"),
+      "用它给 LED 调光时，频率怎么选？",
+    );
+    assert.equal(await page.inputValue("#cardBack"), answers[1]);
+    await accept();
+    assert.equal((await rpc("review", "list")).cards.length, 1);
+    assert.equal(sent.length, 3);
     await page.keyboard.press("F2");
     await page.fill("#chatName", "PWM 与 LED 调光");
     await accept();

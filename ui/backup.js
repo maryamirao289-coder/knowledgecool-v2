@@ -11,6 +11,7 @@ function summary(data) {
     [num(data.count), "篇文档"],
     [num(data.folders), "个文件夹"],
     [num(data.views), "个图谱视图"],
+    [num(data.cards), "张复习卡"],
     [volume(data.size), "原文大小"],
   ];
   return `<div class="archiveSummary">${cards.map(([n, k]) => `<div><strong>${n}</strong><small>${tr(k)}</small></div>`).join("")}</div>`;
@@ -53,7 +54,7 @@ export function backupDialog(root, openLibrary) {
       panel.innerHTML = `<small>${tr("当前文档目录")}</small>
       <div class="archivePath">${esc(root)}</div>
       <div id="archiveInfo"></div>
-      <div class="archiveText">${tr("包含当前目录的 Markdown、TXT、文件夹、标签、收藏、关联和图谱视图。不会打包软件设置、API 密钥配置、常驻会话或用量记录。")}</div>
+      <div class="archiveText">${tr("包含当前目录的 Markdown、TXT、文件夹、标签、收藏、关联、图谱视图和复习卡。不会打包软件设置、API 密钥配置、常驻会话或用量记录。")}</div>
       <small>${tr("ZIP 未加密。正文中自行写入的敏感信息也会保留。点号开头的目录、符号链接和图片附件不包含在内。")}</small>
       <div class="row wrap">${b("createZip", "download", tr("创建本地备份"), "primary")}${b("readZip", "folder-open", tr("从备份恢复"))}</div>`;
     }

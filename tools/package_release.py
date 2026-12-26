@@ -48,6 +48,7 @@ PROJECT = [
     "test_graph.py",
     "test_metrics.py",
     "test_pages.py",
+    "test_review.py",
     "test_resilience.py",
     "test_search.py",
     "test_sources.py",
@@ -73,6 +74,7 @@ PROJECT = [
     "tests/lookup.test.mjs",
     "tests/organizing.mjs",
     "tests/pages.mjs",
+    "tests/study.mjs",
     "tests/pins.test.mjs",
     "tests/positions.test.mjs",
     "tests/run.mjs",
@@ -93,6 +95,7 @@ PROJECT = [
     "core/media.py",
     "core/metrics.py",
     "core/pages.py",
+    "core/review.py",
     "core/responses.py",
     "core/search.py",
     "core/service.py",
@@ -157,6 +160,9 @@ PROJECT = [
     "ui/usage.js",
     "ui/view.js",
     "ui/views.js",
+    "ui/study.js",
+    "ui/study.css",
+    "ui/cards.js",
     "ui/vite.config.js",
 ]
 

@@ -1,3 +1,5 @@
+import { cardDialog } from "./cards";
+import { selectionText } from "./formulas";
 import { batchBar, updateBatch } from "./batch";
 import { sourceStrip, citeSources } from "./sources";
 import { tr } from "./lang";
@@ -168,7 +170,7 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
         ? `<div class="question">${esc(m.content)}</div>`
         : `<div class="answerMeta row">${i("sparkles")}<strong class="truncate">${esc(m.model)}</strong>
        <small>${m.seconds != null ? esc(m.seconds) + tr(" 秒") + " · " : ""}${m.usage?.estimated ? "≈" : ""}${num(m.usage?.total)} Token</small>
-       <span class="grow"></span>${b("branch", "git-branch", tr("分支"), "", tr("从这里开始新会话"), j)}${b("copy", "copy", tr("复制"), "", tr("复制回答"), j)}
+       <span class="grow"></span>${b("answerCard", "graduation-cap", tr("制卡"), "", tr("用本轮问答制作复习卡"), j)}${b("branch", "git-branch", tr("分支"), "", tr("从这里开始新会话"), j)}${b("copy", "copy", tr("复制"), "", tr("复制回答"), j)}
      </div><article data-index="${j}"></article>`,
     )
     .join("");
@@ -251,7 +253,19 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
   connectSave();
   updateBatch(w);
   main.querySelectorAll("article[data-index]").forEach((el) => {
-    const message = t.messages[el.dataset.index];
+    const index = Number(el.dataset.index);
+    const message = t.messages[index];
+    const make = main.querySelector(
+      '[data-act=answerCard][data-val="' + index + '"]',
+    );
+    make.onmousedown = (event) => event.preventDefault();
+    make.onclick = () =>
+      cardDialog({
+        front: t.messages[index - 1].content,
+        back:
+          selectionText(answersCache.get(message)?.node || el).trim() ||
+          message.content,
+      });
     paintAnswer(el, message, message.content, w.sources);
   });
   if ($("#summary")) paintAnswer($("#summary"), t, t.summary, w.sources);
