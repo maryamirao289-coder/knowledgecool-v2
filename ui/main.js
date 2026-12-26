@@ -5,11 +5,9 @@ import {
   prepareImage,
   photo,
   illustrate,
-  persist,
-  enqueue,
-  flushPins,
   wallpaper,
 } from "./extras";
+import { createPinStore } from "./pins";
 import { tr, setLanguage, english } from "./lang";
 import "./style.css";
 import { pickSources, reviewSources, authorizeSources } from "./sources";
@@ -63,6 +61,14 @@ import { consoleView } from "./dashboard";
 import { help } from "./help";
 import { hasUnsavedChat, needsExitWarning } from "./unsaved";
 
+const {
+  persist,
+  remove: deletePin,
+  flushPins,
+} = createPinStore(
+  (uid, state) => api("pin", uid, state),
+  () => toast(tr("会话保存失败")),
+);
 const modes = {
   keyword: "关键词",
   description: "描述问题",
@@ -816,7 +822,7 @@ let draftTimer;
 async function removePin(session) {
   session.pinned = false;
   try {
-    await enqueue(session.uid, null);
+    await deletePin(session.uid);
   } catch (err) {
     session.pinned = true;
     throw err;
@@ -844,7 +850,7 @@ document.addEventListener("input", (e) => {
   if (["draft", "follow", "prompt"].includes(e.target.id) && w.pinned) {
     const target = w;
     clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => persist(target), 160);
+    draftTimer = setTimeout(() => persist(target), 300);
   }
 });
 window.onunhandledrejection = (e) =>

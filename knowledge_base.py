@@ -196,8 +196,8 @@ def run(data, testing=False):
                     "Stop running requests and exit? Submitted requests may still be billed.",
                 ),
                 "temporary": (
-                    "临时会话还有未保存的内容，退出后会清除。要继续退出吗？\n\n选择「否」返回，可导出问答或将会话设为常驻。",
-                    "Unsaved content in temporary chats will be lost. Exit anyway?\n\nChoose No to return and export or pin a chat.",
+                    "还有未保存的会话内容，退出后会清除。要继续退出吗？\n\n选择「否」返回，可导出或常驻会话。中断的回答片段仅能手动复制。",
+                    "Unsaved chat content will be lost. Exit anyway?\n\nChoose No to export or pin a chat. Copy incomplete replies manually.",
                 ),
                 "failed": (
                     "未能确认草稿已保存。仍要退出吗？",

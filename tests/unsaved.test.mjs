@@ -19,6 +19,13 @@ test("temporary drafts are not silently discarded; pinned chats are flushed sepa
   );
   const saved = { ...empty, draft: "PWM", pinned: true };
   assert.equal(needsExitWarning([empty, saved], {}), false);
+  assert.equal(
+    needsExitWarning(
+      [{ ...saved, items: [{ interrupted: "unfinished" }] }],
+      {},
+    ),
+    true,
+  );
   const chats = [saved, { ...empty, draft: "PID" }];
   assert.equal(needsExitWarning(chats, {}), true);
   assert.equal(needsExitWarning(chats, { warn_temporary: false }), false);

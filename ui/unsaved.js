@@ -24,7 +24,9 @@ export function hasUnsavedChat(session, templates = {}) {
 
 export function needsExitWarning(sessions, preferences) {
   if (preferences.warn_temporary === false) return false;
-  return sessions.some(
-    (s) => !s.pinned && hasUnsavedChat(s, preferences.custom_prompts),
+  return sessions.some((s) =>
+    s.pinned
+      ? s.items.some((t) => t.interrupted)
+      : hasUnsavedChat(s, preferences.custom_prompts),
   );
 }
