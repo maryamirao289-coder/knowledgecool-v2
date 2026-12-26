@@ -7,6 +7,7 @@ const cases = [
   "./formulas.mjs",
   "./streaming.mjs",
   "./editing.mjs",
+  "./merge.mjs",
   "./navigation.mjs",
   "./pages.mjs",
   "./study.mjs",

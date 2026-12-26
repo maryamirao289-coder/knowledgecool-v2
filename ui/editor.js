@@ -14,7 +14,8 @@ import { tr } from "./lang";
 import { editActions, editPanel, bindEditing } from "./editbar";
 import { render, largeDocument } from "./markdown";
 import { pretty } from "./relations";
-import { completeRefs, insertLink } from "./completion";
+import { completeRefs, insertLink, replaceRange } from "./completion";
+import { conflictControls, reviewChanges, closeComparison } from "./mergeView";
 
 export async function editor({
   key = "",
@@ -56,6 +57,7 @@ export async function editor({
     }
     ${from ? `<small class="fromLink">${tr("补建引用目标")} · ${esc(from)}</small>` : ""}
     ${newFields}
+    ${conflictControls()}
     <div class="row wrap editorTools">
       <div class="segment">${toggles.map(([v, icon, title]) => b("editorView", icon, title, "", title, v)).join("")}</div>
       <span class="grow"></span>
@@ -77,19 +79,35 @@ export async function editor({
     <div class="discard row" hidden><span class="grow">${tr("放弃尚未保存的编辑？")}</span>
       ${b("keepEditing", "", tr("继续编辑"))}${b("discard", "", tr("放弃更改"), "danger")}</div>`,
     async () => {
+      if (comparing) return false;
       const title = $("#noteName").value.trim();
       if (asNew && !title) {
         $("#noteName").focus();
         throw Error(tr("请输入笔记名称"));
       }
-      const target = await api(
-        "save_note",
-        asNew ? "" : key,
-        title,
-        $("#noteFolder").value,
-        text.value,
-        asNew ? "" : original.revision,
-      );
+      let target;
+      try {
+        target = await api(
+          "save_note",
+          asNew ? "" : key,
+          title,
+          $("#noteFolder").value,
+          text.value,
+          asNew ? "" : original.revision,
+        );
+      } catch (error) {
+        if (asNew) throw error;
+        // Confirm the revision locally instead of matching localized errors.
+        const latest = await api("note", key).catch(() => null);
+        if (latest && latest.revision === original.revision) throw error;
+        conflict.hidden = false;
+        conflict.querySelector("strong").textContent = tr(
+          latest ? "磁盘版本已变化" : "原文件无法读取",
+        );
+        $('[data-act="compareNote"]').hidden = !latest;
+        if (latest) throw Error(tr("检测到外部更改，原文和草稿均已保留。"));
+        throw error;
+      }
       clearTimeout(timer);
       toast(tr("已保存 · ") + target);
       await done(target);
@@ -105,7 +123,57 @@ export async function editor({
     discard = $(".discard"),
     form = dialog.querySelector("form");
   text.value = original.text;
-  const before = text.value;
+  let before = text.value;
+  const conflict = $("#editConflict");
+  let comparing = false;
+  function endReview(result, latest) {
+    comparing = false;
+    closeComparison();
+    if (result === null) {
+      text.focus();
+      return;
+    }
+    original = latest;
+    before = latest.text.replace(/\r\n?/g, "\n");
+    conflict.hidden = true;
+    $("#dialog-error").textContent = "";
+    if (mode === "preview") switchMode("edit");
+    if (text.value !== result) replaceRange(text, 0, text.value.length, result);
+    text.setSelectionRange(0, 0);
+    text.scrollTop = 0;
+    text.focus();
+    update();
+    status.textContent += " · " + tr("草稿已更新，检查后按 Ctrl + S 保存");
+  }
+  async function compare() {
+    const btn = $('[data-act="compareNote"]');
+    btn.disabled = true;
+    try {
+      const latest = await api("note", key);
+      if (!btn.isConnected || !dialog.open || asNew) return;
+      discard.hidden = true;
+      reviewChanges(before, text.value, latest, endReview);
+      comparing = true;
+    } catch (error) {
+      if (btn.isConnected) $("#dialog-error").textContent = tr(error.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  function copyDraft() {
+    if (!$("#saveAs").checked) $("#saveAs").click();
+    const names = new Set(files.map((f) => f.key.toLowerCase()));
+    const stem =
+      Array.from(defaultTitle).slice(0, 75).join("") + " · " + tr("草稿");
+    const dir = folder ? folder + "/" : "";
+    let copy = stem,
+      i = 2;
+    while (names.has((dir + copy + ".md").toLowerCase()))
+      copy = stem + " " + i++;
+    $("#noteName").value = copy;
+    $("#noteName").select();
+    update();
+  }
   const changed = () =>
     text.value !== before || ($("#noteName").value !== defaultTitle && asNew);
   dialog.hasUnsavedChanges = changed;
@@ -167,12 +235,26 @@ export async function editor({
   function close(e) {
     e?.preventDefault();
     if (form.inert) return;
+    if (comparing) return endReview(null);
     if (!changed()) return dialog.close();
     discard.hidden = false;
     $('[data-act="keepEditing"]').focus();
   }
   const ac = new AbortController();
   const options = { signal: ac.signal };
+  dialog.addEventListener(
+    "keydown",
+    (e) => {
+      if (!comparing || e.isComposing) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        endReview(null);
+      } else if (e.ctrlKey && ["f", "h", "s"].includes(e.key.toLowerCase()))
+        e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    { ...options, capture: true },
+  );
   completeRefs(text, choices, () => !add.disabled, options);
   const enableEditing = bindEditing(dialog, text, options, () => {
     if (mode === "preview") switchMode(innerWidth >= 1080 ? "split" : "edit");
@@ -181,7 +263,8 @@ export async function editor({
     "close",
     () => {
       clearTimeout(timer);
-      delete dialog.hasUnsavedChanges;
+      if (dialog.hasUnsavedChanges === changed) delete dialog.hasUnsavedChanges;
+      dialog.classList.remove("mergeActive");
       ac.abort();
     },
     { once: true },
@@ -209,6 +292,12 @@ export async function editor({
       const el = e.target.closest("[data-act]");
       if (!el) return;
       switch (el.dataset.act) {
+        case "compareNote":
+          compare();
+          break;
+        case "copyDraft":
+          copyDraft();
+          break;
         case "editorView":
           switchMode(el.dataset.val);
           break;
@@ -247,6 +336,10 @@ export async function editor({
     $("#saveAs").onchange = (e) => {
       asNew = e.target.checked;
       $("#noteFields").hidden = !asNew;
+      if (asNew) {
+        conflict.hidden = true;
+        $("#dialog-error").textContent = "";
+      }
       if (asNew) {
         $("#noteName").focus();
         $("#noteName").select();

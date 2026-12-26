@@ -1,4 +1,29 @@
 const en = {
+  查看差异: "Compare versions",
+  另存草稿副本: "Save a draft copy",
+  此处已删除: "No lines here",
+  空白行: "Blank lines",
+  原文行号: "Original line",
+  两边都做了修改: "Changed in both versions",
+  已选中有改动的一边: "Changed version selected",
+  查看打开时的原文: "See the original text",
+  当前草稿: "My draft",
+  磁盘版本: "On disk",
+  核对外部修改: "Review external changes",
+  "选择每处需要保留的版本。仅更新编辑器，检查后再保存。":
+    "Choose what to keep for each change. This only updates the editor. Review your draft before saving.",
+  "当前草稿与磁盘内容一致。":
+    "Your draft and the file on disk have the same content.",
+  下一处待选: "Find unresolved change",
+  更新草稿: "Update draft",
+  待选择: "Unresolved",
+  已完成核对: "All changes selected",
+  磁盘版本已变化: "The file on disk changed",
+  原文件无法读取: "Cannot read the original",
+  "检测到外部更改，原文和草稿均已保留。":
+    "External changes detected. The file and your draft are both intact.",
+  "草稿已更新，检查后按 Ctrl + S 保存":
+    "Draft updated. Review it, then press Ctrl + S to save.",
   文档节点着色: "Note colors",
   按节点类型: "By node type",
   按顶层文件夹: "By top-level folder",

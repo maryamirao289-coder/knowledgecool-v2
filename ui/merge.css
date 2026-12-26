@@ -1,0 +1,104 @@
+#editConflict {
+  padding: 8px 12px;
+  font-size: 13px;
+  background: var(--fade);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+#editConflict button {
+  padding: 5px 9px;
+}
+dialog.mergeActive .fields > :not(#mergePane),
+dialog.mergeActive form > :is(footer, #dialog-error) {
+  display: none;
+}
+#mergePane .mergeList {
+  height: clamp(200px, 52vh, 580px);
+  margin: 15px 0;
+  overscroll-behavior: contain;
+}
+#mergePane > .row {
+  align-items: baseline;
+}
+.mergeBlock {
+  margin: 0 3px 14px;
+  padding: 14px;
+  background: var(--fade);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.mergeBlock:not(:has([aria-pressed="true"])) {
+  border-color: var(--active);
+}
+.mergeBlock details {
+  font-size: 13px;
+  padding: 6px 0;
+  color: var(--muted);
+}
+.mergeBlock summary {
+  cursor: pointer;
+}
+.mergeBlock pre {
+  font:
+    14px/1.75 Consolas,
+    "Microsoft YaHei UI",
+    monospace;
+  margin: 7px 0 0;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: 30vh;
+  padding: 6px 9px;
+  user-select: text;
+}
+.mergeBlock pre code {
+  font: inherit;
+  white-space: inherit;
+}
+.mergeBlock mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--active) 19%, transparent);
+  border-radius: 3px;
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--active) 45%, transparent);
+}
+.mergeSides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 5px;
+}
+.mergeSides > div {
+  background: var(--surface);
+  padding: 5px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+}
+.mergeSides > div:has([aria-pressed="true"]) {
+  border-color: var(--active);
+}
+.mergeSides button {
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--fade);
+}
+.mergeSides button span {
+  width: 13px;
+  height: 13px;
+  border-radius: 100%;
+  border: 1.5px solid currentColor;
+}
+.mergeSides button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--active);
+}
+.mergeSides button[aria-pressed="true"] span {
+  background: currentColor;
+  box-shadow: 0 0 0 2px var(--soft) inset;
+}
+.mergeSides small {
+  display: block;
+  padding: 8px;
+}
