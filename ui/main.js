@@ -41,6 +41,7 @@ import {
   exportItem,
   saveSummary,
   saving,
+  writeEvents,
 } from "./sessions";
 import {
   conversation,
@@ -261,9 +262,32 @@ function draw() {
 function saveControls() {
   return `<label class="toggle"><input id="save" type="checkbox" ${w.save ? "checked" : ""}>${tr("自动保存完整会话")}</label>
  ${select("fmt", { md: "Markdown", txt: "TXT" }, w.fmt)}
- ${b("folder", "folder-open", "", "icon", cfg.output_dir)}`;
+ ${b("folder", "folder-open", "", "icon", cfg.output_dir)}<small id="writeStatus" role="status" hidden>${tr("正在写入本机…")}</small>`;
 }
+function syncWriteControls() {
+  if (page !== "home" || !$("#writeStatus")) return;
+  const busy = saving(w);
+  const t = active(w);
+  $("#writeStatus").hidden = !busy;
+  $("#save").disabled = $("#fmt").disabled = busy;
+  for (const button of main.querySelectorAll(
+    '[data-act="latest"],[data-act="full"],[data-act="retrySave"],[data-act="saveSummary"],[data-act="saveBatch"]',
+  )) {
+    button.disabled = busy || !!t?.pending;
+  }
+  if (!t) return;
+  const send = main.querySelector('[data-act="send"]');
+  if (send) send.disabled = busy || !t.messages.length || w.running;
+  for (const button of main.querySelectorAll(
+    '[data-act="summary"],[data-act="illustrate"],[data-act="retry"],[data-act="resume"]',
+  )) {
+    button.disabled = busy || w.running;
+  }
+}
+writeEvents.addEventListener("change", syncWriteControls);
 function connectSave() {
+  syncWriteControls();
+  $("#fmt").setAttribute("aria-label", tr("导出格式"));
   $("#save").onchange = (e) => ((w.save = e.target.checked), persist(w));
   $("#fmt").onchange = (e) => ((w.fmt = e.target.value), persist(w));
 }
@@ -917,6 +941,7 @@ async function act(a, v) {
   if (a === "saveSummary") {
     const current = w,
       t = active(current);
+    if (saving(current) || t.pending) return toast(tr("正在保存，请稍候"));
     await saveSummary(t, current);
     persist(current);
     if (active(w) === t && page === "home") draw();

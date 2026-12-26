@@ -290,6 +290,7 @@ export function editFailed(w, draw) {
       if (!value) throw Error(tr("请输入问题"));
       if (value === t.question) return;
       if (w.running || t.messages.length) throw Error(tr("当前会话正在生成"));
+      if (w.blocked === t) w.blocked = null;
       t.question = value;
       t.interrupted = t.error = "";
       t.retryKind = null;

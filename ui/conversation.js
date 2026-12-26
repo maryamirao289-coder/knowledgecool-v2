@@ -276,15 +276,8 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
   $("#follow").oninput = (e) => {
     t.draft = e.target.value;
   };
-  $("[data-act=send]").disabled = !has || w.running;
-  for (const selector of ["latest", "full", "retrySave", "saveSummary"]) {
-    const btn = main.querySelector('[data-act="' + selector + '"]');
-    if (btn) btn.disabled = !!t.pending;
-  }
-  for (const selector of ["summary", "illustrate", "stop"]) {
-    const btn = main.querySelector('[data-act="' + selector + '"]');
-    if (btn) btn.disabled = selector === "stop" ? !!w.stop : w.running;
-  }
+  const stop = main.querySelector('[data-act="stop"]');
+  if (stop) stop.disabled = !!w.stop;
   connectSave();
   updateBatch(w);
   main.querySelectorAll("article[data-index]").forEach((el) => {

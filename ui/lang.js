@@ -1,4 +1,6 @@
 const en = {
+  导出格式: "Export format",
+  "正在写入本机…": "Saving locally…",
   关闭常驻会话: "Close pinned chat",
   "归档后不再自动打开，随时可从侧栏恢复。已导出的文档不受影响。":
     "An archived chat won’t open on startup. Restore it from the sidebar at any time. Exported notes stay in place.",

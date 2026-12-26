@@ -16,15 +16,20 @@ export function splitQuestions(text) {
 // Guard writes across page changes. A double click should never produce two
 // local files, and the destination must stay fixed until a write completes.
 const writes = new WeakSet();
+// The user can still change autosave while waiting for the model. Only the
+// short local write is locked. Notify whichever view is currently mounted.
+export const writeEvents = new EventTarget();
 export const saving = (session) =>
   session.items.some((item) => writes.has(item));
 async function write(item, task) {
   if (writes.has(item)) throw Error(tr("正在保存，请稍候"));
   writes.add(item);
   try {
+    writeEvents.dispatchEvent(new Event("change"));
     return await task();
   } finally {
     writes.delete(item);
+    writeEvents.dispatchEvent(new Event("change"));
   }
 }
 export function exportItem(w, t, mode, auto = false, quiet = false) {

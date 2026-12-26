@@ -602,11 +602,27 @@ await withBrowser(async (context, url) => {
   await click("retrySave");
   await page.waitForFunction(() => !!window.releaseWrite);
   assert.equal(await page.evaluate(() => window.prepareExit()), "saving");
-  await click("retrySave");
+  assert.ok(await page.isVisible("#writeStatus"));
+  for (const id of [
+    "#save",
+    "#fmt",
+    "[data-act=retrySave]",
+    "[data-act=full]",
+    "[data-act=send]",
+  ])
+    assert.ok(await page.isDisabled(id), id);
+  await page.evaluate(() =>
+    document.querySelector('[data-act="retrySave"]').click(),
+  );
+  await click("library");
+  await click("home");
+  assert.ok(await page.isDisabled("#fmt"));
   await page.evaluate(() => window.releaseWrite());
   await page.waitForSelector("[data-act=retrySave]", { state: "hidden" });
   assert.equal(await page.evaluate(() => more.length), sent);
   assert.equal(await page.evaluate(() => saves.length), writes + 1);
+  assert.ok(await page.isEnabled("#fmt"));
+  assert.ok(await page.isHidden("#writeStatus"));
   assert.equal(await page.evaluate(() => saves.at(-1)[1]), "full");
   assert.deepEqual(errors, []);
   console.log("Desktop interaction checks passed");

@@ -35,6 +35,7 @@ await workspaceTests(async ({ page, click, errors, rpc, shot }) => {
     }, next);
   const top = () => page.locator("#reading").evaluate((el) => el.scrollTop);
   await page.fill("#draft", "PWM 占空比与频率");
+  await page.check("#save");
   await click("send");
   await page.waitForFunction(() => !!window.done);
   assert.equal(
@@ -81,6 +82,8 @@ await workspaceTests(async ({ page, click, errors, rpc, shot }) => {
   await click("home");
   await page.waitForSelector("#partial");
   assert.equal(await top(), 145);
+  assert.equal(await page.isEnabled("#save"), true);
+  await page.uncheck("#save");
   await page.evaluate(() => {
     window.done({
       answer: window.reply,
@@ -94,6 +97,7 @@ await workspaceTests(async ({ page, click, errors, rpc, shot }) => {
   assert.equal(await page.locator("article .katex").count(), 3);
   assert.equal(await page.locator("article img").count(), 0);
   assert.equal(await page.evaluate(() => window.requests), 1);
+  assert.equal((await rpc("documents", "")).files.length, 0);
   assert.deepEqual(errors, []);
   console.log(
     "Live math and fences, stable DOM, manual scroll and completion passed.",
