@@ -204,6 +204,15 @@ def run(data, testing=False):
             )
             if len(api.documents("")["files"]) != 10:
                 raise RuntimeError("Missing bundled example notes")
+            click("backup")
+            until("document.querySelector('#archiveInfo strong')?.innerText === '10'")
+            click("createZip")
+            until("!!document.querySelector('#backupPanel .archiveSuccess')")
+            backup = api.backup("inspect")
+            if backup["count"] != 10 or backup["cards"] != 1:
+                raise RuntimeError("Backup does not contain the test notes and card")
+            window.run_js("document.getElementById('back').click()")
+            until("!document.querySelector('dialog').open")
             click("console")
             until("!!document.querySelector('#recentUsage .empty')")
             window.run_js("""
@@ -214,6 +223,24 @@ def run(data, testing=False):
             until(
                 "!!document.querySelector('.pinned') && !document.querySelector('dialog').open"
             )
+            window.run_js("""
+                const beforeArchive = document.getElementById('draft')
+                beforeArchive.value='PWM · 归档草稿'
+                beforeArchive.dispatchEvent(new Event('input', { bubbles: true }))
+                document.querySelector('.current [data-act=close]').click()
+                document.querySelector('dialog footer .primary').click()
+            """)
+            until(
+                "!document.querySelector('dialog').open && !document.querySelector('.pinned')"
+            )
+            click("archiveChats")
+            until("!!document.querySelector('#archiveRows .archiveRow')")
+            window.run_js("document.querySelector('dialog footer .primary').click()")
+            until(
+                "document.getElementById('draft')?.value==='PWM · 归档草稿' && !document.querySelector('dialog').open"
+            )
+            if api.archived_chats()["items"] or len(api.pins()) != 1:
+                raise RuntimeError("Restoring an archive left a duplicate")
             window.run_js("""
                 const draft=document.getElementById('draft')
                 draft.value='PWM · 退出前的最后一个字'
