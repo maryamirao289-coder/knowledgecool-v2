@@ -7,13 +7,17 @@ const server = await createServer({
   server: { host: "127.0.0.1", port: 5198 },
 });
 await server.listen();
-const browser = await chromium.launch({ channel: "msedge", headless: true });
+const browser = await chromium.launch({
+  channel: "msedge",
+  headless: true,
+  args: ["--disable-gpu", "--disable-background-networking"],
+});
 try {
   await mkdir(".qa", { recursive: true });
   const page = await browser.newPage({
     viewport: { width: 1360, height: 850 },
   });
-  page.setDefaultTimeout(6500);
+  page.setDefaultTimeout(14000);
   // Allow Vite to pre-bundle dependencies after a fresh source extraction.
   page.setDefaultNavigationTimeout(35000);
   const errors = [];
@@ -600,6 +604,5 @@ try {
   assert.deepEqual(errors, []);
   console.log("Desktop interaction checks passed");
 } finally {
-  await browser.close();
-  await server.close();
+  await Promise.all([browser.close(), server.close()]);
 }

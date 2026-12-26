@@ -220,6 +220,7 @@ body[style*="background-image"] :is(.toolbar, .batchActions) {
   content-visibility: auto;
   contain-intrinsic-size: auto 180px;
 }
+.paper .incomplete article,
 .paper article#partial,
 .paper article#summary {
   content-visibility: visible;

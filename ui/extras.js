@@ -295,6 +295,8 @@ export function persist(w) {
         "running",
         "graphic",
         "stop",
+        "pause",
+        "remaining",
       ].includes(k)
     )
       return undefined;

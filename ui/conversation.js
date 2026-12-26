@@ -1,3 +1,4 @@
+import { batchBar, updateBatch } from "./batch";
 import { sourceStrip, citeSources } from "./sources";
 import { tr } from "./lang";
 import {
@@ -114,6 +115,7 @@ export function paintBatch(w, t) {
     list.options[index].textContent = pendingLabel(t, index);
   const count = $(".toolStatus");
   if (count) count.textContent = status(w);
+  updateBatch(w);
 }
 
 export function partial(t) {
@@ -159,13 +161,7 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
       b("illustrate", "image", tr("生图")) +
       b("summary", "sparkles", tr("AI 综合总结"), "soft")
     : "";
-  const batchActions =
-    w.batch && !w.running
-      ? `<div class="row batchActions">
-      ${unfinished.length ? b("resume", "rotate-cw", tr("继续未完成") + " (" + unfinished.length + ")", "soft") : ""}
-      ${unfinished.length < w.items.length ? b("saveBatch", "download", tr("选题导出")) : ""}
-    </div>`
-      : "";
+  const batchActions = batchBar(w);
   const answers = t.messages
     .map((m, j) =>
       m.role === "user"
@@ -183,7 +179,10 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
     : "";
   const retry =
     !w.running && (t.error || !has)
-      ? b("retry", "rotate-cw", has ? tr("重新尝试") : tr("生成此题"), "soft")
+      ? b("retry", "rotate-cw", has ? tr("重新尝试") : tr("生成此题"), "soft") +
+        (!has
+          ? b("editFailed", "pencil", tr(w.batch ? "编辑此题" : "返回编辑"))
+          : "")
       : !t.pending && !has
         ? tr("等待生成…")
         : "";
@@ -240,11 +239,16 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
     t.draft = e.target.value;
   };
   $("[data-act=send]").disabled = !has || w.running;
+  for (const selector of ["latest", "full", "retrySave", "saveSummary"]) {
+    const btn = main.querySelector('[data-act="' + selector + '"]');
+    if (btn) btn.disabled = !!t.pending;
+  }
   for (const selector of ["summary", "illustrate", "stop"]) {
     const btn = main.querySelector('[data-act="' + selector + '"]');
     if (btn) btn.disabled = selector === "stop" ? !!w.stop : w.running;
   }
   connectSave();
+  updateBatch(w);
   main.querySelectorAll("article[data-index]").forEach((el) => {
     const message = t.messages[el.dataset.index];
     paintAnswer(el, message, message.content, w.sources);

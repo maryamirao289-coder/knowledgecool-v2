@@ -121,9 +121,12 @@ export async function execute(
   if (w.running) return;
   w.running = true;
   w.stop = false;
+  w.pause = false;
+  w.remaining = items.length;
   try {
     for (const t of items) {
-      if (w.stop) break;
+      if (w.stop || w.pause) break;
+      w.remaining--;
       const uid = crypto.randomUUID();
       w.request = uid;
       const kind = summary
@@ -261,6 +264,8 @@ export async function execute(
     }
   } finally {
     w.running = false;
+    w.remaining = 0;
+    w.pause = false;
     notify(w);
   }
 }

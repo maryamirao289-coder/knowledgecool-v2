@@ -55,6 +55,7 @@ import {
 } from "./library";
 import { suggestions } from "./suggestions";
 import { graphView, resetGraph, focusGraph, remapGraph } from "./graph";
+import { draftCount, editFailed, queueDialog, updateBatch } from "./batch";
 import { backupDialog } from "./backup";
 import { findNote } from "./finder";
 import { settings } from "./settings";
@@ -274,6 +275,7 @@ function composer() {
  }
  ${w.mode === "vision" ? vision(w) : ""}
  <textarea id="draft" placeholder="${w.batch ? tr("每行一个独立问题，例如&#10;PID 控制&#10;为什么 LDO 会发热？") : w.mode === "keyword" ? tr("输入一个想了解的概念或术语…") : tr("描述你的问题，或粘贴一段需要解释的内容…")}">${esc(w.draft)}</textarea>
+ ${w.batch ? `<div id="draftCount" class="row wrap"></div>` : ""}
  <div class="row wrap bottom"><div class="segment">${Object.entries(lengths)
    .map(([key, label]) =>
      b("length", "", tr(label), w.length === key ? "on" : "", tr(label), key),
@@ -293,8 +295,10 @@ function composer() {
     openDocument,
     searchNotes,
   );
+  draftCount(w);
   $("#draft").oninput = (e) => {
     w.draft = e.target.value;
+    draftCount(w);
   };
   if (custom) {
     $("#prompt").oninput = (e) => (w.prompt = e.target.value);
@@ -412,6 +416,26 @@ function send(summary = false, confirmed = false) {
     return $("#follow").focus();
   if (!authorized()) return;
   return execute(w, [t], model(), notify, summary, stream);
+}
+function showQuestion(index) {
+  if (!w.items[index]) return;
+  w.index = index;
+  draw();
+}
+function resumeQuestions(items) {
+  if (!items.length || w.running) return;
+  if (saving(w)) return toast(tr("正在保存，请稍候"));
+  if (!Object.hasOwn(cfg.api_profiles, model()))
+    return toast(tr("原接口已删除，请手动选择模型"));
+  w.index = w.items.indexOf(items[0]);
+  return execute(
+    w,
+    items,
+    model(),
+    notify,
+    false,
+    cfg.api_profiles[model()].stream,
+  );
 }
 function close(s) {
   sessions = sessions.filter((x) => x !== s);
@@ -651,6 +675,24 @@ async function act(a, v) {
       tr("删除"),
       true,
     );
+  if (a === "editFailed") return editFailed(w, draw);
+  if (a === "dedup" && w.batch && !w.items.length) {
+    w.draft = [...new Set(splitQuestions(w.draft))].join("\n");
+    draw();
+    return $("#draft").focus();
+  }
+  if (w.batch) {
+    if (a === "batchQueue")
+      return queueDialog(w, showQuestion, resumeQuestions);
+    if (a === "pendingQuestion") return showQuestion(Number(v));
+    if (a === "previousQuestion") return showQuestion(w.index - 1);
+    if (a === "nextQuestion") return showQuestion(w.index + 1);
+    if (a === "pauseBatch" && w.running && w.remaining) {
+      w.pause = !w.pause;
+      updateBatch(w);
+      return;
+    }
+  }
   if (a === "stop") {
     if (w.stop || !w.running) return;
     w.stop = true;
@@ -664,21 +706,8 @@ async function act(a, v) {
     return send(
       a === "summary" || (a === "retry" && active(w)?.retryKind === "AI总结"),
     );
-  if (a === "resume" && w.batch && !w.running) {
-    const missing = w.items.filter((t) => !t.messages.length);
-    if (!missing.length) return;
-    if (!Object.hasOwn(cfg.api_profiles, model()))
-      return toast(tr("原接口已删除，请手动选择模型"));
-    w.index = w.items.indexOf(missing[0]);
-    return execute(
-      w,
-      missing,
-      model(),
-      notify,
-      false,
-      cfg.api_profiles[model()].stream,
-    );
-  }
+  if (a === "resume" && w.batch && !w.running)
+    return resumeQuestions(w.items.filter((t) => !t.messages.length));
   if (a === "readSaved" && v) return openDocument(v);
   if (a === "copyPart") return copy(active(w).interrupted);
   if (a === "viewImage" && w.image)
@@ -703,6 +732,7 @@ async function act(a, v) {
     });
   }
   if (a === "latest" || a === "full" || a === "retrySave") {
+    if (active(w)?.pending) return toast(tr("当前会话正在生成"));
     const current = w,
       t = active(w);
     if (saving(current)) return toast(tr("正在保存，请稍候"));
