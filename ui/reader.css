@@ -190,7 +190,11 @@
 .readingBody article {
   padding-bottom: max(180px, 57vh);
 }
+.readingBody:has(.outline:not([hidden])) article:not(.plain) {
+  padding-bottom: var(--last-heading-space, 70vh);
+}
 .outline {
+  overscroll-behavior: contain;
   position: relative;
   padding: 0 9px 16px;
   flex: none;
@@ -204,12 +208,14 @@
   font-size: 14px;
 }
 .outline button {
+  padding-left: calc(9px + var(--depth, 0) * clamp(5px, 1cqw, 10px));
   border-left: 2px solid transparent;
   border-radius: 0 7px 7px 0;
   margin-bottom: 2px;
 }
 .outline button.current {
   border-color: var(--active);
+  font-weight: 600;
 }
 .noteLink {
   color: var(--active);
@@ -403,8 +409,7 @@ dialog:has(.editorBody) .error {
     gap: 0;
     padding: 6px;
   }
-  .linkPanel,
-  .outline:not([hidden]) {
+  .linkPanel {
     position: absolute;
     top: 5px;
     right: 9px;
@@ -418,7 +423,24 @@ dialog:has(.editorBody) .error {
     z-index: 2;
   }
   .readingBody article {
-    padding: 25px 22px 64vh;
+    padding: 20px 18px 64vh;
+  }
+  .outline {
+    width: clamp(128px, 32%, 192px);
+    padding-inline: 5px;
+  }
+  .outline h4 {
+    padding: 12px 5px;
+    margin: 0;
+    font-size: 13px;
+  }
+  .outline button {
+    font-size: 12px;
+    line-height: 1.55;
+    padding-block: 6px;
+  }
+  .readingBody:has(.outline:not([hidden])) article {
+    padding-inline: 14px;
   }
 }
 @media (max-height: 740px) {

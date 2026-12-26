@@ -1014,17 +1014,7 @@ dialog .error {
   #side {
     padding: 0 9px 12px;
   }
-  .library:not(.focus) .outline:not([hidden]) {
-    position: absolute;
-    top: 130px;
-    right: 10px;
-    background: var(--surface);
-    box-shadow: var(--shadow);
-    max-height: 65vh;
-    border: 1px solid var(--line);
-    z-index: 2;
-    border-radius: 10px;
-  }
+
   .stats {
     gap: 8px;
   }

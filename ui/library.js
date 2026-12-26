@@ -210,6 +210,7 @@ export function library(
     return navigate(from.pop(), "", true);
   }
   async function preview(index = null, full = false) {
+    handleReader?.dispose();
     handleReader = null;
     const key = s.key,
       seq = ++token;
@@ -460,6 +461,7 @@ export function library(
   icons();
   refresh();
   return () => {
+    handleReader?.dispose();
     clearTimeout(timeout);
     searches.cancel();
     catalogRows.destroy();

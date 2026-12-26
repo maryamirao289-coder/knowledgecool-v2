@@ -93,6 +93,60 @@ D=\frac{t_{\text{on}}}{T}\times 100\%
   assert.equal(await page.inputValue("#sourceText"), "$t_{\\text{on}}$");
   await page.keyboard.press("Escape");
   assert.equal((await rpc("read", name)).trim(), math.trim());
+  const extra = await rpc(
+    "save_note",
+    "",
+    "目录测试",
+    "",
+    [
+      "# 电机控制",
+      ...Array.from(
+        { length: 20 },
+        (_, j) =>
+          "## " + (j + 1) + " PWM 驱动器\n\n调节占空比，复核端口的输出频率。",
+      ),
+      "## 故障处理",
+      "## 附录",
+    ].join("\n\n"),
+    "",
+  );
+  await click("refresh");
+  await page.click('[data-act=doc][data-val="' + extra + '"]');
+  await page.waitForSelector('[data-act="jump"][data-val="22"]', {
+    state: "attached",
+  });
+  for (const width of [1400, 1130, 860]) {
+    await page.setViewportSize({ width, height: width === 860 ? 610 : 820 });
+    await page.waitForTimeout(100);
+    if (await page.isHidden(".outline")) await click("toc");
+    for (const j of [6, 15, 22, 21, 17, 4, 1, 0, 12]) {
+      await page.click('[data-act="jump"][data-val="' + j + '"]');
+      await page.waitForFunction((j) => {
+        const h = document.querySelectorAll(".readingBody article :is(h1,h2)")[
+          j
+        ];
+        const scroll = document.querySelector(".readingBody > .grow");
+        const outline = document.querySelector(".outline");
+        const btn = document.querySelector(".outline [aria-current]");
+        return (
+          btn?.dataset.val === String(j) &&
+          !outline.hidden &&
+          Math.abs(
+            h.getBoundingClientRect().top -
+              scroll.getBoundingClientRect().top -
+              22,
+          ) < 6 &&
+          scroll.getBoundingClientRect().right <=
+            outline.getBoundingClientRect().left + 1
+        );
+      }, j);
+    }
+    if (width === 860) await shot("reader-outline-small");
+    await click("toc");
+    await page.waitForSelector(".outline", { state: "hidden" });
+    await click("toc");
+    await page.waitForSelector(".outline [aria-current]");
+  }
   assert.deepEqual(errors, []);
   console.log(
     "Mixed delimiters, currency, partial KaTeX selection, TeX clipboard and citation extraction passed",

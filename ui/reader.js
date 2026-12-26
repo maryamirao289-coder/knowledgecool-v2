@@ -120,13 +120,9 @@ export function display(
   function jump(index) {
     const h = headings[index];
     if (!h) return;
-    if (innerWidth <= 1120 && !s.focus) {
-      s.panel = "";
-      showPanel();
-    }
     scroll.scrollTop +=
       h.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 22;
-    setCurrent(index);
+    setCurrent(index, true);
   }
   function toSection(section) {
     if (!section) return;
@@ -233,13 +229,13 @@ export function display(
     headings
       .map(
         (h, j) =>
-          `<button style="padding-left:${10 + (+h.tagName[1] - titleLevel) * 10}px" data-act="jump" data-val="${j}">${esc(headingText(h))}</button>`,
+          `<button style="--depth:${+h.tagName[1] - titleLevel}" data-act="jump" data-val="${j}">${esc(headingText(h))}</button>`,
       )
       .join("");
   const outlineButtons = [...toc.querySelectorAll("button")];
   let current = -1;
-  function setCurrent(index) {
-    if (index === current) return;
+  function setCurrent(index, ensureVisible = false) {
+    if (index === current && !ensureVisible) return;
     const old = outlineButtons[current];
     old?.classList.remove("current");
     old?.removeAttribute("aria-current");
@@ -255,7 +251,7 @@ export function display(
     )
       toc.scrollTop = btn.offsetTop - 65;
   }
-  function sync() {
+  function sync(ensureVisible = false) {
     if (!active() || !headings.length || toc.hidden) return;
     const limit = scroll.getBoundingClientRect().top + 38;
     let lo = 0,
@@ -270,7 +266,7 @@ export function display(
       scroll.scrollTop > 0
     )
       lo = headings.length - 1;
-    setCurrent(lo);
+    setCurrent(lo, ensureVisible);
   }
   let frame;
   scroll.onscroll = () => {
@@ -311,8 +307,13 @@ export function display(
     $("[data-act=toc]").disabled = !headings.length;
     $("[data-act=toc]").classList.toggle("on", !toc.hidden);
     $("[data-act=relations]").classList.toggle("on", !links.hidden);
+    $("[data-act=toc]").setAttribute("aria-expanded", String(!toc.hidden));
+    $("[data-act=relations]").setAttribute(
+      "aria-expanded",
+      String(!links.hidden),
+    );
     if (!links.hidden) loadLinks();
-    sync();
+    sync(true);
   }
   function act(a, v, el) {
     if (!active()) return false;
@@ -446,7 +447,30 @@ export function display(
       travel(e.key === "ArrowLeft" ? -1 : 1);
     }
   };
+  // Leave enough space to align even two adjacent headings at the end.
+  // Measure the reader viewport after opening the outline or resizing.
+  function resize() {
+    if (!active()) return;
+    if (headings.length) {
+      scroll.style.setProperty(
+        "--last-heading-space",
+        Math.max(80, scroll.clientHeight - 44) + "px",
+      );
+      sync(true);
+    }
+  }
+  const observer = new ResizeObserver(resize);
+  observer.observe(scroll);
+  act.dispose = () => {
+    observer.disconnect();
+    clearTimeout(findTimer);
+    if (frame) cancelAnimationFrame(frame);
+    scroll.onscroll = null;
+    reader.onpointerdown = reader.onkeydown = null;
+    loadId++;
+  };
   showPanel();
+  resize();
   if (s.reference) {
     // Reference identity survives aliases and moved files without duplicating
     // any part of the article in the graph's search results.
