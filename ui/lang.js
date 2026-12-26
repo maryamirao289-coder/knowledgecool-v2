@@ -1,4 +1,14 @@
 const en = {
+  文档节点着色: "Note colors",
+  按节点类型: "By node type",
+  按顶层文件夹: "By top-level folder",
+  按首个标签: "By first tag",
+  按收藏状态: "By favorite status",
+  无标签: "No tag",
+  未收藏: "Not starred",
+  其他分组: "Other groups",
+  "点击突出这组文档，再次点击取消":
+    "Click to highlight this group, click again to clear",
   切换侧栏: "Toggle sidebar",
   切换会话: "Switch chats",
   收起侧栏: "Collapse sidebar",
@@ -265,8 +275,8 @@ const en = {
   视图: "Views",
   图谱视图: "Graph views",
   保存或打开图谱视图: "Save or open a graph view",
-  "视图保存在当前文档目录，记录节点位置、缩放、筛选和路径，不复制正文。":
-    "Views are saved in this library with positions, zoom, filters and paths. Note text is excluded.",
+  "视图保存在当前文档目录，记录节点位置、缩放、着色、筛选和路径，不复制正文。":
+    "Views are saved in this library with positions, zoom, colors, filters and paths. Note text is excluded.",
   保存当前视图: "Save current view",
   "例如 电机控制 · 两层关联": "Example: Motor control · 2 hops",
   "输入新的名称可另存一份，也可以更新已有视图。":

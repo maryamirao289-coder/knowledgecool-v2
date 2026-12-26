@@ -90,6 +90,9 @@ export function mapCanvas(canvas, options) {
     drag,
     hover = "",
     keyboard = "";
+  let groups,
+    emphasis = "";
+  const ink = (node) => groups?.items.get(node.id)?.color || color[node.kind];
   let points = new Map(),
     lines = [],
     selected = "",
@@ -194,6 +197,7 @@ export function mapCanvas(canvas, options) {
   function scene(exporting = false) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
+    ctx.lineJoin = "round";
     percent.textContent = Math.round(zoom * 100) + "%";
     const hot = exporting ? selected : hover || keyboard || selected;
     const near = current?.neighbors.get(hot);
@@ -202,9 +206,11 @@ export function mapCanvas(canvas, options) {
       p.sx = p.x * zoom + tx;
       p.sy = p.y * zoom + ty;
       p.sr = clamp(p.r * Math.sqrt(zoom), 1.8, 22);
+      const grouped =
+        !!emphasis && groups?.items.get(p.id)?.key === emphasis && !routeIds;
       const active = p.id === hot || p.id === selected;
       const connected = routeIds ? routeIds.has(p.id) : near?.has(p.id);
-      const hit = matches?.has(p.id);
+      const hit = matches?.has(p.id) || grouped;
       p.priority =
         (active ? 1e6 : 0) +
         (connected ? 1e5 : 0) +
@@ -213,7 +219,9 @@ export function mapCanvas(canvas, options) {
       p.dim =
         !active &&
         !connected &&
-        (routeIds || (matches && !hit) || (!!near?.size && !matches && !drag));
+        (routeIds ||
+          ((matches || emphasis) && !hit) ||
+          (!!near?.size && !matches && !emphasis && !drag));
       if (p.sx > -160 && p.sx < width + 160 && p.sy > -70 && p.sy < height + 55)
         visible.push(p);
     }
@@ -263,10 +271,12 @@ export function mapCanvas(canvas, options) {
       dot(
         ctx,
         { x: p.sx, y: p.sy, r: p.sr, kind: p.kind },
-        color[p.kind],
+        ink(p),
         color.surface,
         p.id === hot || p.id === selected,
-        (routeIds ? routeIds.has(p.id) : near?.has(p.id)) || matches?.has(p.id),
+        (routeIds ? routeIds.has(p.id) : near?.has(p.id)) ||
+          matches?.has(p.id) ||
+          (!!emphasis && groups?.items.get(p.id)?.key === emphasis),
       );
     }
     ctx.textAlign = "center";
@@ -311,7 +321,6 @@ export function mapCanvas(canvas, options) {
     };
     const size = clamp(13.5 * Math.sqrt(zoom), 11.5, 16);
     ctx.font = `500 ${size}px ${font}`;
-    ctx.lineJoin = "round";
     for (const n of visible) {
       n.caption = null;
       if (routeIds && n.dim && n.priority < 1e4) continue;
@@ -340,7 +349,7 @@ export function mapCanvas(canvas, options) {
       ctx.lineWidth = 4;
       ctx.strokeText(n.captionText, x, y);
       ctx.fillStyle =
-        n.kind !== "doc" || n.priority >= 1e6 ? color[n.kind] : color.text;
+        n.kind !== "doc" || n.priority >= 1e6 ? ink(n) : color.text;
       ctx.fillText(n.captionText, x, y);
     }
     ctx.globalAlpha = 1;
@@ -349,8 +358,14 @@ export function mapCanvas(canvas, options) {
     const p = points.get(hover || keyboard);
     if (p && !drag) {
       tooltip.hidden = false;
+      const group = groups?.items.get(p.id);
       tooltip.textContent =
-        (p.file?.key || p.label) + "  ·  " + p.degree + " " + tr("条连接");
+        (p.file?.key || p.label) +
+        "  ·  " +
+        p.degree +
+        " " +
+        tr("条连接") +
+        (group ? "  ·  " + group.label : "");
       tooltip.style.left =
         clamp(
           p.sx - tooltip.offsetWidth / 2,
@@ -366,16 +381,48 @@ export function mapCanvas(canvas, options) {
     const source = ctx,
       oldDpr = dpr;
     const output = document.createElement("canvas");
+    const legend = groups?.legend || [];
+    const cols = Math.max(1, Math.floor((width - 24) / 165));
+    const extra = legend.length ? 16 + Math.ceil(legend.length / cols) * 25 : 0;
+    const exportHeight = height + extra;
     dpr = Math.min(
       2.5,
-      4096 / Math.max(width, height),
-      Math.sqrt(9_000_000 / (width * height)),
+      4096 / Math.max(width, exportHeight),
+      Math.sqrt(9_000_000 / (width * exportHeight)),
     );
     output.width = Math.round(width * dpr);
-    output.height = Math.round(height * dpr);
+    output.height = Math.round(exportHeight * dpr);
     try {
       ctx = output.getContext("2d");
       scene(true);
+      if (legend.length) {
+        ctx.fillStyle = color.surface;
+        ctx.fillRect(0, height, width, extra);
+        ctx.textAlign = "left";
+        ctx.font = "500 13px " + font;
+        const colWidth = (width - 24) / cols;
+        legend.forEach((entry, index) => {
+          const x = 18 + (index % cols) * colWidth,
+            y = height + 18 + Math.floor(index / cols) * 25;
+          ctx.fillStyle = entry.color;
+          ctx.beginPath();
+          ctx.arc(x, y, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = color.text;
+          const tail = " · " + entry.count;
+          let text = entry.label;
+          if (ctx.measureText(text + tail).width > colWidth - 27) {
+            const chars = Array.from(text).slice(0, 36);
+            while (
+              chars.length &&
+              ctx.measureText(chars.join("") + "…" + tail).width > colWidth - 27
+            )
+              chars.pop();
+            text = chars.join("") + "…";
+          }
+          ctx.fillText(text + tail, x + 12, y);
+        });
+      }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalCompositeOperation = "destination-over";
       ctx.fillStyle = color.surface;
@@ -645,6 +692,11 @@ export function mapCanvas(canvas, options) {
     setGraph,
     fitPath,
     image,
+    groups(palette, key) {
+      groups = palette;
+      emphasis = key;
+      draw();
+    },
     path(route, fitNow = true) {
       routeIds = route ? new Set(route.nodes) : null;
       routeEdges = route ? new Set(route.edges) : null;

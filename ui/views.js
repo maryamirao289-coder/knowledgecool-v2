@@ -12,6 +12,7 @@ export function namedViews(state, snapshot, apply) {
     const { isolated, folder, focus, depth, selected, panel, path } = state;
     return {
       layers: [...state.layers],
+      coloring: state.coloring || "",
       isolated,
       folder,
       focus,
@@ -25,7 +26,7 @@ export function namedViews(state, snapshot, apply) {
   modal(
     tr("图谱视图"),
     `
-    <small>${tr("视图保存在当前文档目录，记录节点位置、缩放、筛选和路径，不复制正文。")}</small>
+    <small>${tr("视图保存在当前文档目录，记录节点位置、缩放、着色、筛选和路径，不复制正文。")}</small>
     <label class="field">${tr("保存当前视图")}
       <input id="viewName" maxlength="60" placeholder="${tr("例如 电机控制 · 两层关联")}" ${ready ? "" : "disabled"}>
     </label>

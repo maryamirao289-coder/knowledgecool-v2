@@ -25,6 +25,7 @@ import {
   category,
 } from "./relations";
 import { editor } from "./editor";
+import { colorGroups, groupPalette } from "./groups";
 import { namedViews } from "./views";
 import { remapPositions } from "./positions";
 import "./graph.css";
@@ -42,6 +43,7 @@ const initial = () => ({
     layers.filter(([kind]) => kind !== "folder").map(([key]) => key),
   ),
   isolated: true,
+  coloring: "",
   selected: "",
   focus: "",
   depth: 1,
@@ -70,7 +72,7 @@ export function remapGraph(changes) {
   state.saved = remapPositions(state.saved, changes);
 }
 export function focusGraph(id) {
-  state = { ...initial(), selected: id, focus: id };
+  state = { ...initial(), selected: id, focus: id, coloring: state.coloring };
 }
 const footer = () =>
   `<div class="mapLegend">${[
@@ -105,6 +107,9 @@ export function graphView(main, { openDocument, go, startFromNotes }) {
       <div class="layerControl">
         ${b("layers", "sliders-horizontal", tr("筛选"))}
         <div class="mapFilters" hidden>
+          <label class="field mapColor">${tr("文档节点着色")}
+            ${select("colorNotes", { "": tr("按节点类型"), folder: tr("按顶层文件夹"), tag: tr("按首个标签"), favorite: tr("按收藏状态") }, s.coloring)}
+          </label>
           <strong>${tr("显示关系")}</strong>
           ${layers
             .map(
@@ -312,6 +317,62 @@ export function graphView(main, { openDocument, go, startFromNotes }) {
     if (!keep) panel.scrollTop = 0;
     icons();
   }
+  let highlighted = "",
+    paletteBy,
+    paintFor,
+    legendKey,
+    painted;
+  function paintGroups() {
+    if (paintFor !== graph || paletteBy !== s.coloring) {
+      paletteBy = s.coloring;
+      paintFor = graph;
+      highlighted = "";
+      painted = groupPalette(
+        graph.nodes,
+        s.coloring,
+        document.documentElement.dataset.theme !== "浅色",
+      );
+      legendKey = null;
+    }
+    if (legendKey !== shown) {
+      legendKey = shown;
+      groups = colorGroups(shown.nodes, s.coloring, painted);
+      const names = {
+        root: "文档根目录",
+        untagged: "无标签",
+        plain: "未收藏",
+        starred: "已收藏",
+        rest: "其他分组",
+      };
+      for (const entry of groups.legend) {
+        entry.label = Object.hasOwn(names, entry.key)
+          ? tr(names[entry.key])
+          : (entry.key.startsWith("t:") ? "#" : "") + entry.key.slice(2);
+      }
+    }
+    if (!groups.legend.some((g) => g.key === highlighted)) highlighted = "";
+    board.groups(groups, highlighted);
+    const wrap = $(".legendWrap");
+    wrap.classList.toggle("colored", !!s.coloring);
+    if (!s.coloring) {
+      wrap.innerHTML = footer();
+      return;
+    }
+    const scroll = wrap.scrollTop;
+    wrap.innerHTML = `<div class="groupLegend">
+      ${groups.legend
+        .map(
+          (
+            { key, color, label, count },
+            index,
+          ) => `<button type="button" data-act="highlightGroup" data-val="${index}" aria-pressed="${highlighted === key}" title="${esc(label)} · ${tr("点击突出这组文档，再次点击取消")}">
+      <i style="background:${color}"></i><span class="truncate">${esc(label)}</span><small>${num(count)}</small></button>`,
+        )
+        .join("")}
+    </div>`;
+    wrap.scrollTop = scroll;
+  }
+  let groups;
   function status() {
     root.querySelector("[data-act=mapExport]").disabled = !shown.nodes.size;
     const n = [...shown.nodes.values()].filter((n) => n.kind === "doc").length;
@@ -331,7 +392,7 @@ export function graphView(main, { openDocument, go, startFromNotes }) {
       }
       <small>${num(n)} ${tr("篇文档")} · ${num(shown.edges.length)} ${tr("条连接")}</small>
     </div>`;
-    $(".legendWrap").innerHTML = footer();
+    paintGroups();
     if (shown.nodes.size) {
       notice.hidden = true;
       notice.textContent = "";
@@ -361,6 +422,7 @@ export function graphView(main, { openDocument, go, startFromNotes }) {
       viewName: name,
     });
     $("#mapFolder").value = s.folder;
+    $("#colorNotes").value = s.coloring;
     $("#isolated").checked = s.isolated;
     for (const el of root.querySelectorAll("[data-layer]"))
       el.checked = s.layers.has(el.dataset.layer);
@@ -519,6 +581,11 @@ export function graphView(main, { openDocument, go, startFromNotes }) {
   root.onchange = (e) => {
     if (!graph) return;
     const el = e.target;
+    if (el.id === "colorNotes") {
+      s.coloring = el.value;
+      paintGroups();
+      return;
+    }
     if (el.dataset.layer) {
       if (el.checked) s.layers.add(el.dataset.layer);
       else s.layers.delete(el.dataset.layer);
@@ -565,6 +632,18 @@ export function graphView(main, { openDocument, go, startFromNotes }) {
       return;
     }
     if (!board) return;
+    if (a === "highlightGroup") {
+      const group = groups.legend[Number(v)];
+      if (!group) return;
+      highlighted = highlighted === group.key ? "" : group.key;
+      const focused = document.activeElement === el;
+      paintGroups();
+      if (focused)
+        root
+          .querySelector('[data-act=highlightGroup][data-val="' + v + '"]')
+          ?.focus({ preventScroll: true });
+      return;
+    }
     if (a === "mapViews") {
       if (canvas.dataset.layout !== "ready")
         return toast(tr("正在整理文档关系…"));

@@ -616,3 +616,75 @@ main.graph {
     gap: 5px;
   }
 }
+.mapColor {
+  gap: 6px;
+  padding: 0 0 14px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.mapToolbar .mapColor select {
+  max-width: 100%;
+  width: 100%;
+}
+.mapBody .canvasWrap .legendWrap.colored {
+  display: block;
+  pointer-events: auto;
+  max-width: calc(100% - 238px);
+  max-height: 79px;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-radius: 11px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  bottom: 16px;
+  left: 14px;
+}
+.groupLegend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px;
+}
+.groupLegend button {
+  font-size: 12px;
+  gap: 6px;
+  padding: 5px 7px;
+  max-width: min(155px, 100%);
+}
+.groupLegend button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--active);
+  font-weight: 650;
+}
+.groupLegend:has([aria-pressed="true"]) button[aria-pressed="false"] {
+  opacity: 0.7;
+}
+.groupLegend i {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+}
+.groupLegend small {
+  font-size: 11px;
+}
+@media (max-width: 1049px) {
+  .mapBody .canvasWrap .legendWrap.colored {
+    left: 7px;
+    bottom: 12px;
+    max-width: calc(100% - 226px);
+    max-height: 68px;
+  }
+  .groupLegend {
+    padding: 3px;
+    gap: 1px;
+  }
+  .groupLegend button {
+    padding: 4px 5px;
+  }
+}
+.mapBody .canvasWrap .mapNotice:not([hidden]) ~ .legendWrap.colored {
+  display: none;
+}

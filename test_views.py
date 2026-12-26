@@ -46,6 +46,15 @@ class ViewTests(unittest.TestCase):
         }
         self.views = self.lib.graph_views
 
+    def test_legacy_views_keep_node_colors_and_new_modes_round_trip(self):
+        self.views("create", "默认", self.view)
+        self.assertEqual(self.views("open", "默认")["coloring"], "")
+        for mode in ("tag", "folder", "favorite"):
+            self.views("replace", "默认", {**self.view, "coloring": mode})
+            self.assertEqual(self.views("open", "默认")["coloring"], mode)
+        with self.assertRaises(ValueError):
+            self.views("replace", "默认", {**self.view, "coloring": "invalid"})
+
     def test_roundtrip_and_explicit_replace(self):
         self.assertEqual(self.views("list"), [])
         self.views("create", "电机控制", self.view)

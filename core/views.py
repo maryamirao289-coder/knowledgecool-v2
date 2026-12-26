@@ -59,6 +59,8 @@ def _model(snapshot):
         "focusPath": graph.get("focusPath") is True,
         "positions": list(indexed.values()),
     }
+    coloring = snapshot.get("coloring", "")
+    _check(coloring in ("", "folder", "tag", "favorite"))
     layers = snapshot.get("layers")
     _check(
         isinstance(layers, list)
@@ -78,6 +80,7 @@ def _model(snapshot):
     return {
         "layout": layout,
         "layers": list(dict.fromkeys(layers)),
+        "coloring": coloring,
         "depth": depth,
         "path": path,
         "focus": _key(snapshot.get("focus", "")),

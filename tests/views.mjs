@@ -16,8 +16,88 @@ await workspaceTests(async ({ rpc, page, click, shot, errors }) => {
   };
   try {
     await rpc("seed");
+    await page.evaluate(() => {
+      window.graphArcs = [];
+      const a = CanvasRenderingContext2D.prototype.arc;
+      const clear = CanvasRenderingContext2D.prototype.clearRect;
+      CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+        if (this.canvas.id === "map") window.graphArcs = [];
+        return clear.apply(this, args);
+      };
+      CanvasRenderingContext2D.prototype.arc = function (...args) {
+        if (this.canvas.id === "map") window.graphArcs.push(args.slice(0, 3));
+        return a.apply(this, args);
+      };
+    });
     await click("graph");
     await ready();
+    const colorBy = async (which) => {
+      await click("layers");
+      await page.selectOption("#colorNotes", which);
+      await click("layers");
+    };
+    const image = () =>
+      page.locator("#map").evaluate(async (c) => {
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        );
+        return c.toDataURL();
+      });
+    const before = await image();
+    const initialArcs = await page.evaluate(() => window.graphArcs);
+    assert.ok(initialArcs.length > 12);
+    await colorBy("folder");
+    await page.waitForSelector(".groupLegend");
+    assert.equal(await page.locator(".groupLegend button").count(), 4);
+    const control = page
+      .locator(".groupLegend button")
+      .filter({ hasText: "控制" });
+    assert.match(await control.innerText(), /5/);
+    await shot("graph-folders");
+    const colored = await image();
+    assert.notEqual(before === colored, true);
+    await control.click();
+    await page.waitForSelector('.groupLegend [aria-pressed="true"]');
+    assert.notEqual(colored === (await image()), true);
+    await control.click();
+    await page.waitForSelector('.groupLegend [aria-pressed="true"]', {
+      state: "hidden",
+    });
+    await page.evaluate(() => {
+      const base = window.pywebview.api;
+      window.pywebview.api = new Proxy(base, {
+        get(t, k) {
+          if (k !== "export_map") return t[k];
+          return async (data) => {
+            const img = new Image();
+            img.src = data;
+            await img.decode();
+            const rect = document.querySelector("#map").getBoundingClientRect();
+            window.legendHeight =
+              (img.naturalHeight * rect.width) / img.naturalWidth - rect.height;
+            return null;
+          };
+        },
+      });
+    });
+    await click("mapExport");
+    await page.waitForFunction(() => window.legendHeight > 18);
+    await colorBy("favorite");
+    await page.waitForSelector(".groupLegend");
+    assert.match(await page.textContent(".groupLegend"), /未收藏/);
+    await colorBy("");
+    await page.waitForSelector(".mapLegend");
+    await page.waitForTimeout(100);
+    assert.deepEqual(
+      await page.evaluate(() => window.graphArcs),
+      initialArcs,
+      "changing colors must not move any nodes",
+    );
+    assert.ok(
+      before === (await image()),
+      "original pixel appearance should be restored",
+    );
+    await colorBy("tag");
     await selectNode("PWM");
     await click("askNode");
     await page.waitForSelector("#sourceText");
@@ -35,6 +115,7 @@ await workspaceTests(async ({ rpc, page, click, shot, errors }) => {
     await save("电机控制 · 局部");
     const first = await rpc("graph_views", "open", "电机控制 · 局部");
     assert.equal(first.depth, 2);
+    assert.equal(first.coloring, "tag");
     assert.equal(first.focus, "控制/PWM.md");
     assert(!first.layers.includes("term"));
     await click("global");
@@ -132,6 +213,10 @@ await workspaceTests(async ({ rpc, page, click, shot, errors }) => {
     assert.match(await page.textContent("#toast"), /已变化/);
     await page.setViewportSize({ width: 880, height: 610 });
     await shot("graph-small-new");
+    assert.equal(await page.inputValue("#colorNotes"), "tag");
+    const legend = await page.locator(".legendWrap").boundingBox(),
+      controls = await page.locator(".mapZoom").boundingBox();
+    assert.ok(legend.x + legend.width <= controls.x);
     assert.ok(
       await page.evaluate(
         () =>
