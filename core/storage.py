@@ -236,7 +236,7 @@ def revision(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def _inventory(root):
+def _inventory(root, *, strict=False):
     """Read cached directory entries once and never descend into junctions."""
     pending = [(root, "")]
     while pending:
@@ -244,9 +244,11 @@ def _inventory(root):
         try:
             entries = os.scandir(path)
         except FileNotFoundError:
+            if strict and prefix:
+                raise
             continue
         except OSError:
-            if not prefix:
+            if not prefix or strict:
                 raise
             continue
         with entries:
@@ -261,6 +263,8 @@ def _inventory(root):
                     ):
                         continue
                 except OSError:
+                    if strict:
+                        raise
                     continue
                 key = prefix + item.name
                 if stat.S_ISDIR(st.st_mode):

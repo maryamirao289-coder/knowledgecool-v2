@@ -1,4 +1,39 @@
 const en = {
+  备份与恢复: "Backup & restore",
+  选择恢复位置: "Choose a destination",
+  切换到恢复的知识库: "Switch to restored library",
+  完成: "Done",
+  已恢复到独立目录: "Restored to a new folder",
+  备份已生成并校验: "Backup created and verified",
+  "原知识库保持不变。点击完成继续使用原目录。":
+    "Your current library is unchanged. Choose Done to keep using it.",
+  "这是未加密的本地 ZIP，请妥善保管。":
+    "Keep this unencrypted local ZIP in a safe place.",
+  "请在当前库之外选择一个父目录。软件会校验文件并在其中新建独立目录，不覆盖现有笔记。":
+    "Choose a parent folder outside the current library. Files are verified before a separate folder is created. Existing notes stay untouched.",
+  当前文档目录: "Current library",
+  "包含当前目录的 Markdown、TXT、文件夹、标签、收藏、关联和图谱视图。不会打包软件设置、API 密钥配置、常驻会话或用量记录。":
+    "Includes Markdown and TXT files, folders, tags, favorites, links and graph views. Excludes app settings, API credentials, pinned chats and usage records.",
+  "ZIP 未加密。正文中自行写入的敏感信息也会保留。点号开头的目录、符号链接和图片附件不包含在内。":
+    "The ZIP is unencrypted and includes anything written in your notes. Dot folders, symbolic links and image attachments are excluded.",
+  创建本地备份: "Create backup",
+  从备份恢复: "Restore backup",
+  "等待选择或正在校验文件…": "Waiting for selection or verifying files…",
+  个文件夹: "folders",
+  个图谱视图: "graph views",
+  原文大小: "note text",
+  "备份不完整、格式不支持或校验未通过。":
+    "Incomplete, unsupported or damaged backup.",
+  "备份超过限制，最多 50,000 项、2 GB。":
+    "Backup exceeds the limit of 50,000 entries or 2 GB.",
+  "备份过程中有文件变化，请在更改完成后重试。":
+    "Files changed during backup. Retry once edits are complete.",
+  "请使用 ZIP 文件名": "Use a ZIP file name",
+  "目标文件已存在，请更换文件名。": "File already exists. Choose another name.",
+  "文档库为空，暂无可备份的内容。":
+    "There is nothing in this library to back up.",
+  "请选择当前知识库以外的目录，避免重复导入。":
+    "Choose a location outside this library to avoid importing duplicates.",
   视图: "Views",
   图谱视图: "Graph views",
   保存或打开图谱视图: "Save or open a graph view",

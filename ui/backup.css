@@ -1,0 +1,56 @@
+#backupPanel {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+#backupPanel .archivePath {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 9px;
+  user-select: text;
+  line-height: 1.7;
+}
+.archiveText,
+#backupPanel p,
+#backupPanel small {
+  line-height: 1.7;
+}
+.archiveSummary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  text-align: center;
+  gap: 10px;
+  padding: 12px 0;
+}
+.archiveSummary > div + div {
+  border-left: 1px solid var(--line);
+}
+.archiveSummary strong {
+  display: block;
+  font-size: 18px;
+}
+.archiveSummary small {
+  display: block;
+  margin-top: 4px;
+}
+.archiveProgress {
+  color: var(--active);
+}
+.archiveProgress svg {
+  animation: spin 0.9s linear infinite;
+}
+.archiveSuccess {
+  color: var(--green);
+}
+.catalog footer [data-act="backup"],
+.catalog footer [data-act="folder"] {
+  padding: 5px;
+}
+@media (max-width: 1210px) {
+  .catalog footer [data-act="mkdir"] {
+    font-size: 0;
+    gap: 0;
+  }
+}

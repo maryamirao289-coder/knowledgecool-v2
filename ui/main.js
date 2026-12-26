@@ -55,6 +55,7 @@ import {
 } from "./library";
 import { suggestions } from "./suggestions";
 import { graphView, resetGraph, focusGraph, remapGraph } from "./graph";
+import { backupDialog } from "./backup";
 import { findNote } from "./finder";
 import { settings } from "./settings";
 import { consoleView } from "./dashboard";
@@ -459,12 +460,19 @@ async function act(a, v) {
       model(),
     );
   if (a === "directory") return api("directory", false);
-  if (a === "folder") {
+  if (a === "backup")
+    return backupDialog(cfg.output_dir, (ticket) =>
+      act("restoredFolder", ticket),
+    );
+  if (a === "folder" || a === "restoredFolder") {
     if (sessions.some(saving)) return toast(tr("正在保存，请稍候"));
     if (sessions.some((s) => s.running))
       return toast(tr("请等生成完成后切换保存位置"));
     await flushPins(sessions);
-    const next = await api("directory", true);
+    const next =
+      a === "restoredFolder"
+        ? await api("backup", "switch", v)
+        : await api("directory", true);
     if (cfg.output_dir === next.output_dir) return;
     cfg = next;
     for (const s of sessions) {

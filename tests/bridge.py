@@ -68,7 +68,9 @@ def main():
         data = Path(tmp)
         root = data / "library"
         write_json(data / "config.json", {"output_dir": str(root)})
-        desktop = Desktop(data, lambda: None)
+        desktop = Desktop(
+            data, lambda: data, choose_archive=lambda *_: data / "library.zip"
+        )
         address = ""
         safe = {
             "config",
@@ -80,6 +82,7 @@ def main():
             "change",
             "graph",
             "graph_views",
+            "backup",
             "install_example",
             "reference",
             "note",

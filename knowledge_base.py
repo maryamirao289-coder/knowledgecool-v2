@@ -51,7 +51,22 @@ def run(data, testing=False):
         )
         return selected[0] if selected else None
 
-    api = Desktop(data, choose, choose_map)
+    def choose_archive(action, folder):
+        from core.storage import now_stamp
+
+        if testing:
+            return data / "test-library.zip"
+        saving = action == "create"
+        selected = window.create_file_dialog(
+            webview.FileDialog.SAVE if saving else webview.FileDialog.OPEN,
+            directory=str(folder.parent),
+            save_filename=f"KnowledgeCool_{now_stamp()}.zip" if saving else "",
+            file_types=("KnowledgeCool ZIP (*.zip)",),
+            allow_multiple=False,
+        )
+        return selected[0] if selected else None
+
+    api = Desktop(data, choose, choose_map, choose_archive)
     window = webview.create_window(
         "Knowledge" if api._cfg.get("language") == "en" else "知识库",
         str(root / "ui-dist" / "index.html"),

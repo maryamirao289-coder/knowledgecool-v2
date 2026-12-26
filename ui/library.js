@@ -65,7 +65,7 @@ export function library(
   main.innerHTML = `<section class="catalog">
  <div class="row"><label class="search grow">${i("search")}${input("search", s.query, tr("搜索文档") + "   Ctrl K", "search")}</label>${b("refresh", "refresh-cw", "", "icon", tr("刷新"))}</div>
  <div class="row filters"></div><div class="row searchOptions">${select("scopeFilter", { all: tr("全部内容"), name: tr("名称与路径"), tag: tr("仅标签"), body: tr("仅正文") }, s.scope)}${b("onlyFavorites", "star", tr("收藏"), s.stars ? "on" : "", tr("只看收藏"))}</div><div id="bulk" class="row"></div><div class="scroll grow" id="documents"></div>
- <footer class="row">${b("newNote", "file-plus-2", tr("新建笔记"), "soft")}${b("mkdir", "folder-plus", tr("新文件夹"))}<span class="grow"></span>${b("folder", "folder-open", "", "icon", tr("选择文档目录"))}</footer></section>
+ <footer class="row">${b("newNote", "file-plus-2", tr("新建笔记"), "soft")}${b("mkdir", "folder-plus", tr("新文件夹"))}<span class="grow"></span>${b("backup", "archive", "", "icon", tr("备份与恢复"))}${b("folder", "folder-open", "", "icon", tr("选择文档目录"))}</footer></section>
  <section class="reader"></section>`;
   const catalog = $(".catalog"),
     reader = $(".reader");

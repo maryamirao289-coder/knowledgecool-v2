@@ -7,6 +7,7 @@ import {
   Library,
   Pin,
   Star,
+  Archive,
   Palette,
   Image,
   Languages,
@@ -88,6 +89,7 @@ const symbols = {
   Library,
   Pin,
   Star,
+  Archive,
   Palette,
   Image,
   Languages,
@@ -280,8 +282,8 @@ export function modal(title, body, save, confirm = tr("保存"), danger = false)
     form.inert = true;
     form.querySelector("#dialog-error").textContent = "";
     try {
-      await save();
-      if (form.isConnected) d.close();
+      const result = await save();
+      if (result !== false && form.isConnected) d.close();
     } catch (err) {
       form.querySelector("#dialog-error").innerText = tr(err.message);
     } finally {

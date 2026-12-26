@@ -9,10 +9,11 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from . import chat, examples, key_storage, media, sources
+from . import archive, chat, examples, key_storage, media, sources
 from .storage import (
     PROVIDER_PRESETS,
     Library,
+    _fingerprint,
     read_json,
     save_map_image,
     settings,
@@ -51,11 +52,14 @@ def _valid_thread(thread):
 
 
 class Desktop:
-    def __init__(self, data, choose_folder, choose_map=None):
+    def __init__(self, data, choose_folder, choose_map=None, choose_archive=None):
         self._pins = data / "pinned"
         self._background = data / "wallpaper.json"
         self._choose = choose_folder
         self._choose_map = choose_map
+        self._choose_archive = choose_archive
+        self._pending_archive = None
+        self._restored = None
         self._config = data / "config.json"
         self._metrics = data / "usage_stats.json"
         self._warnings = set()
@@ -154,15 +158,74 @@ class Desktop:
                 )
             return self.config()
 
+    def _switch_directory(self, folder):
+        with self._files, self._lock:
+            library = Library(folder)
+            if library.root != self._library.root:
+                self._save_config(dict(self._cfg, output_dir=str(library.root)))
+                self._library = library
+                self._pending_archive = None
+                self._restored = None
+        return self.config()
+
+    def backup(self, action, ticket=""):
+        """Paths come only from native choosers. Javascript receives short-lived handles."""
+        if action == "info":
+            with self._files:
+                return archive.describe(self._library)
+        if not self._choose_archive:
+            return None
+        if action in ("create", "inspect"):
+            with self._files:
+                library = self._library
+                self._pending_archive = None
+            path = self._choose_archive(action, library.root)
+            if not path:
+                return None
+            with self._files:
+                if library is not self._library:
+                    raise ValueError(archive.CHANGE)
+                if action == "create":
+                    return archive.create(library, path)
+                token = uuid4().hex
+                selected = Path(path)
+                stamp = _fingerprint(selected.stat())
+                result = archive.read(selected)
+                self._pending_archive = (token, selected, stamp)
+                return {**result, "ticket": token}
+        if action == "restore":
+            with self._files:
+                pending = self._pending_archive
+                if not pending or pending[0] != ticket:
+                    raise ValueError(archive.CHANGE)
+            parent = self._choose()
+            if not parent:
+                return None
+            with self._files:
+                if self._pending_archive != pending:
+                    raise ValueError(archive.CHANGE)
+                if Path(parent).resolve().is_relative_to(self._library.root):
+                    raise ValueError("请选择当前知识库以外的目录，避免重复导入。")
+                result = archive.read(pending[1], parent, pending[2])
+                self._pending_archive = None
+                token = uuid4().hex
+                self._restored = (token, Path(result["path"]))
+                return {**result, "ticket": token}
+        if action == "switch":
+            with self._files:
+                if not self._restored or self._restored[0] != ticket:
+                    raise ValueError(archive.CHANGE)
+                folder = self._restored[1]
+                if not folder.is_dir() or folder.resolve() != folder:
+                    raise ValueError(archive.CHANGE)
+                return self._switch_directory(folder)
+        raise ValueError("未知备份操作")
+
     def directory(self, choose):
         if choose:
             folder = self._choose()
             if folder:
-                with self._files, self._lock:
-                    library = Library(folder)
-                    if library.root != self._library.root:
-                        self._save_config(dict(self._cfg, output_dir=str(library.root)))
-                        self._library = library
+                return self._switch_directory(folder)
         else:
             self._library.root.mkdir(parents=True, exist_ok=True)
             os.startfile(self._library.root)
