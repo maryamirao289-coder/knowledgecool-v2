@@ -130,6 +130,8 @@ class Desktop:
                 "language",
                 "manual_model",
                 "local_suggestions",
+                "compact_sidebar",
+                "home_recent",
                 "warn_temporary",
                 "protect_keys",
                 "background",

@@ -1,0 +1,202 @@
+#bar [data-act="sidebar"] {
+  margin-left: -6px;
+}
+#side {
+  overflow: hidden;
+}
+#side .brand > span {
+  white-space: nowrap;
+}
+#side nav button.selected {
+  background: var(--soft);
+  color: var(--active);
+  font-weight: 650;
+}
+#side nav button svg.lucide {
+  width: 19px;
+  height: 19px;
+}
+.history .railIndex {
+  display: none;
+}
+body.compact {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+.compact #side {
+  padding: 0 11px 12px;
+  align-items: stretch;
+}
+.compact .brand {
+  padding: 0;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.compact .brand > span,
+.compact .brand .help,
+.compact .minor > :not([data-act="findChat"]),
+.compact .history .icon,
+.compact .history .truncate {
+  display: none;
+}
+.compact #side button {
+  font-size: 0;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+}
+.compact #side .new {
+  flex-shrink: 0;
+  height: 42px;
+  border-radius: 13px;
+  margin-inline: 4px;
+}
+.compact #side .new svg.lucide {
+  width: 21px;
+  height: 21px;
+}
+.compact #side :is(nav, footer) button {
+  height: 44px;
+  border-radius: 12px;
+  margin-block: 4px;
+}
+.compact #side nav {
+  padding-bottom: 10px;
+}
+.compact #side .minor {
+  padding: 7px 0 3px;
+  justify-content: center;
+}
+.compact #side .minor button {
+  width: 38px;
+  height: 34px;
+}
+.compact #side .minor svg.lucide {
+  width: 17px;
+  height: 17px;
+}
+.compact .history {
+  scrollbar-width: thin;
+}
+.compact .history .row {
+  justify-content: center;
+  margin: 4px 2px;
+}
+.compact .history button.grow {
+  padding: 5px;
+  min-height: 38px;
+}
+.compact .history button.grow > svg:not(.lucide-loader-circle) {
+  display: none;
+}
+.compact .history button.grow .railIndex {
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  width: 25px;
+  height: 25px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.compact .history .current .railIndex {
+  border-color: transparent;
+  background: var(--solid);
+  color: white;
+}
+.compact .history .lucide-loader-circle + .truncate + .railIndex {
+  display: none;
+}
+.compact .history .row:has(.pinned) .railIndex {
+  box-shadow: inset 0 -2px 0 var(--active);
+}
+.recentSection .exampleTitle {
+  margin: 16px 2px 8px;
+}
+.recentSection .exampleTitle button {
+  padding: 5px;
+}
+.recentSection .exampleTitle small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.recentSection + .exampleTitle {
+  margin-top: 17px;
+}
+.suggestions .grow {
+  min-width: 0;
+}
+.suggestions small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.suggestions strong {
+  font-weight: 600;
+}
+.suggestions button {
+  border-radius: 12px;
+}
+@media (max-height: 760px) {
+  #side .brand {
+    height: 62px;
+  }
+  #side .new {
+    margin-bottom: 10px;
+  }
+  #side nav {
+    padding-bottom: 8px;
+  }
+  #side nav button,
+  #side footer button {
+    padding-block: 7px;
+  }
+  #side .minor {
+    padding-block: 8px 4px;
+  }
+  #side footer {
+    padding-top: 5px;
+  }
+  .compact #side :is(nav, footer) button {
+    height: 36px;
+  }
+}
+@media (max-height: 650px) {
+  .compact #side .brand {
+    height: 52px;
+  }
+  .compact #side nav {
+    padding-bottom: 4px;
+  }
+  .compact #side .minor {
+    padding: 3px 0;
+  }
+}
+@media (max-width: 1000px) {
+  #bar {
+    gap: 6px;
+  }
+  #bar .model {
+    padding-inline: 8px;
+  }
+  #bar .model select {
+    max-width: 124px;
+  }
+  #bar .openFinder {
+    padding: 7px;
+  }
+  #bar [data-act="theme"] {
+    font-size: 0;
+    gap: 0;
+    padding: 8px;
+  }
+  #bar [data-act="sidebar"] {
+    margin-left: 0;
+  }
+  #bar strong {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 920px) {
+  .suggestions {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  }
+}

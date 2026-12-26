@@ -4,6 +4,9 @@ let recent = [];
 export function resetRecent() {
   recent = [];
 }
+export function recentKeys(count = 3) {
+  return recent.slice(0, count);
+}
 export function visit(key) {
   if (!key) return;
   recent = [key, ...recent.filter((x) => x !== key)].slice(0, 24);

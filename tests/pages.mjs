@@ -47,6 +47,11 @@ await workspaceTests(async ({ page, rpc, click, shot, errors }) => {
       window.pageReads >= 3 &&
       document.querySelector("#pageIndex")?.value === "5",
   );
+  await click("home");
+  await page.click('[data-recent="0"]');
+  await page.waitForSelector("#pageIndex");
+  assert.equal(await page.inputValue("#pageIndex"), "5");
+  assert.equal(await page.evaluate(() => window.fullReads), 0);
   await page.fill("#search", "周期抖动超限");
   await page.waitForSelector(".readingBody article mark");
   assert.ok(Number(await page.inputValue("#pageIndex")) >= 10);

@@ -315,25 +315,6 @@ main.study {
   }
 }
 @media (max-height: 760px) {
-  #side .brand {
-    height: 62px;
-  }
-  #side .new {
-    margin-bottom: 10px;
-  }
-  #side nav {
-    padding-bottom: 8px;
-  }
-  #side nav button,
-  #side footer button {
-    padding-block: 7px;
-  }
-  #side .minor {
-    padding-block: 8px 4px;
-  }
-  #side footer {
-    padding-top: 5px;
-  }
   .makeCard {
     gap: 8px;
   }

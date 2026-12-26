@@ -1,4 +1,16 @@
 const en = {
+  切换侧栏: "Toggle sidebar",
+  切换会话: "Switch chats",
+  收起侧栏: "Collapse sidebar",
+  展开侧栏: "Expand sidebar",
+  继续阅读: "Keep reading",
+  清空本次阅读记录: "Clear recently opened notes for this session",
+  在工作台显示本次打开的笔记: "Show recently opened notes on the workspace",
+  仅在本次运行保留: "This session only",
+  侧栏显示偏好未能保存: "Unable to save the sidebar preference",
+  解释图中的电路原理: "Explain the circuit shown",
+  识别截图中的代码: "Read the code in the screenshot",
+  整理图片中的知识点: "Summarize the main ideas in this image",
   "从问答或笔记中选中内容制卡，保存到当前文档库。空格翻看答案，数字 1 至 4 安排复习。删除来源笔记会保留卡片。":
     "Make a card from a selection in an answer or note. Press Space to reveal the answer and 1–4 to schedule the next review. Cards stay in this library even when their source is deleted.",
   "已制作的复习卡和独立导出文件会保留。":

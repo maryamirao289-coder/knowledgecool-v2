@@ -106,6 +106,11 @@ export function appearance(cfg, save) {
       "> " +
       tr("输入关键词时提示本地同名笔记和标签") +
       "</label>" +
+      '<label><input type="checkbox" id="homeRecent" ' +
+      (cfg.home_recent === false ? "" : "checked") +
+      "> " +
+      tr("在工作台显示本次打开的笔记") +
+      "</label>" +
       '<label><input type="checkbox" id="warnTemporary" ' +
       (cfg.warn_temporary === false ? "" : "checked") +
       "> " +
@@ -116,6 +121,7 @@ export function appearance(cfg, save) {
         theme: $("#appearance").value,
         background: current(),
         local_suggestions: $("#localSuggestions").checked,
+        home_recent: $("#homeRecent").checked,
         warn_temporary: $("#warnTemporary").checked,
       };
       const next = $("#reset").checked ? "" : image;

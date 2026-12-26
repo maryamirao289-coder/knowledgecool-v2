@@ -28,7 +28,6 @@ import {
 import {
   workspace,
   active,
-  title,
   thread,
   execute,
   splitQuestions,
@@ -45,7 +44,14 @@ import {
   viewImage,
 } from "./conversation";
 import "./conversation.css";
-import { logo, mountains } from "./art";
+import { mountains } from "./art";
+import {
+  configureNavigation,
+  navigation,
+  pageHeading,
+  toggleSidebar,
+  continueReading,
+} from "./navigation";
 import {
   library,
   resetLibrary,
@@ -146,26 +152,10 @@ function bindings() {
       : cfg.selected_api_profile;
 }
 function sidebar() {
-  $("#side").innerHTML =
-    `<div class="brand">${logo}${tr("知识库")}${b("help", "circle-help", "", "icon help", tr("使用指南") + "  F1")}</div>
- ${b("new", "plus", tr("新建会话"), "primary new", tr("新建会话  Ctrl + N"))}
- <nav>${[
-   ["home", "layers", tr("工作台")],
-   ["library", "library", tr("我的文档")],
-   ["graph", "waypoints", tr("知识图谱")],
-   ["study", "graduation-cap", tr("复习")],
-   ["console", "chart-no-axes-column", tr("控制台")],
- ]
-   .map(([p, icon, label]) => b(p, icon, label, p === page ? "selected" : ""))
-   .join("")}</nav>
- <div class="minor row">${tr("会话")} <small>${sessions.length} / 10</small><span class="grow"></span>${b("findChat", "search", "", "icon", tr("查找会话") + "  Ctrl Shift F")}${b("renameChat", "pencil", "", "icon", tr("重命名会话") + "  F2")}</div>
- <div class="history grow">${sessions.map((s, j) => `<div class="row ${w === s && page === "home" ? "current" : ""}"><button class="grow" title="${esc(title(s).slice(0, 210))}" data-act="session" data-val="${j}">${i(s.running ? "loader-circle" : s.batch ? "files" : s.originDepth != null ? "git-branch" : "message-circle")}<span class="truncate">${esc(title(s).slice(0, 140))}<small class="kind">${tr(s.pinned ? "常驻" : "临时")}</small></span></button>${b("pin", "pin", "", s.pinned ? "icon pinned" : "icon", s.pinned ? tr("取消常驻并删除本地副本") : tr("常驻会话，保存在本机"), j)}${b("close", "x", "", "icon", tr("关闭会话"), j)}</div>`).join("")}</div>
- <footer>${b("directory", "folder-open", tr("打开保存位置"))}${b("settings", "settings", tr("模型管理"))}</footer>`;
-  icons();
+  navigation(page, sessions, w);
 }
 function top() {
-  $("#bar").innerHTML =
-    `<strong>${{ home: tr("工作台"), library: tr("我的文档"), graph: tr("知识图谱"), study: tr("复习"), console: tr("控制台") }[page]}</strong>
+  $("#bar").innerHTML = `${pageHeading(page)}
  <div class="grow"></div>${b("finder", "search", tr("快速打开") + "   Ctrl P", "openFinder")}<label class="model">${i("cpu")}${select("model", identity(Object.keys(cfg.api_profiles)), model())}</label>
  ${select("language", { zh: "简体中文", en: "English" }, cfg.language || "zh")}${b("theme", "palette", tr("外观"))}`;
   $("#language").onchange = async (e) => {
@@ -253,13 +243,19 @@ function connectSave() {
 }
 function composer() {
   const example =
-    w.mode === "description"
+    w.mode === "vision"
       ? [
-          tr("为什么 LDO 会发热？"),
-          tr("如何选择采样频率？"),
-          tr("光猫与路由器的区别？"),
+          tr("解释图中的电路原理"),
+          tr("识别截图中的代码"),
+          tr("整理图片中的知识点"),
         ]
-      : [tr("PID 控制"), tr("PWM 调制"), tr("大语言模型"), tr("傅里叶变换")];
+      : w.mode === "description"
+        ? [
+            tr("为什么 LDO 会发热？"),
+            tr("如何选择采样频率？"),
+            tr("光猫与路由器的区别？"),
+          ]
+        : [tr("PID 控制"), tr("PWM 调制"), tr("大语言模型"), tr("傅里叶变换")];
   const custom = w.mode === "custom";
   main.innerHTML = `<div class="start">
  <section class="hero">${mountains}<div><h1>${tr("今天想了解什么？")}</h1><p>${tr("从一个问题开始，积累自己的知识库。")}</p></div></section>
@@ -294,12 +290,13 @@ function composer() {
  ${w.mode === "description" && !w.batch ? b("pickSources", "book-open", w.sources.length ? tr("参考笔记") + " · " + w.sources.length : tr("引用笔记"), w.sources.length ? "soft" : "", tr("选择或编辑随问题发送的摘录")) : ""}
  <span class="grow"></span><small>Ctrl + Enter</small>${b("send", "arrow-up", w.batch ? tr("开始批量提问") : tr("发送问题"), "primary send")}</div>
  </section>
- <div class="row preferences wrap">${saveControls()}<span class="truncate" title="${esc(cfg.output_dir)}">${esc(cfg.output_dir)}</span></div>
+ <div class="row preferences wrap">${saveControls()}<span class="truncate" title="${esc(cfg.output_dir)}">${esc(cfg.output_dir.split(/[\\/]/).filter(Boolean).at(-1) || cfg.output_dir)}</span></div>
  <div id="quickNotes" hidden></div><div id="ideas">
  <div class="row exampleTitle">${i("lightbulb")} ${tr("试试这些主题")}</div>
  <div class="examples row wrap">${example.map((t) => b("example", "", t, "", t, t)).join("")}</div>
  </div></div>`;
   connectSave();
+  continueReading(cfg.home_recent !== false, openDocument);
   releaseView = suggestions(
     w.mode === "keyword" && !w.batch && cfg.local_suggestions !== false,
     openDocument,
@@ -459,6 +456,7 @@ function close(s) {
   draw();
 }
 async function act(a, v) {
+  if (a === "sidebar") return toggleSidebar();
   if (["home", "library", "graph", "study", "console"].includes(a))
     return go(a);
   if (a === "findChat")
@@ -802,6 +800,17 @@ $("#side").oncontextmenu = (e) => {
 };
 document.onkeydown = (e) => {
   if ($("dialog").open || e.isComposing) return;
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
+    e.preventDefault();
+    if (!e.repeat) toggleSidebar();
+    return;
+  }
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && /^[0-9]$/.test(e.key)) {
+    e.preventDefault();
+    const idx = (Number(e.key) || 10) - 1;
+    if (!e.repeat && sessions[idx]) act("session", String(idx));
+    return;
+  }
   if (e.key === "F2" && page === "home" && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
     return act("renameChat");
@@ -919,6 +928,7 @@ window.addEventListener("drop", (e) => {
 });
 async function boot() {
   cfg = await api("config");
+  configureNavigation(cfg);
   document.documentElement.dataset.theme = cfg.theme;
   setLanguage(cfg.language);
   wallpaper(await api("wallpaper", null), cfg);

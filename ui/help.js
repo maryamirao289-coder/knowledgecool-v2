@@ -43,6 +43,8 @@ export function help() {
   ];
   const keys = [
     ["Ctrl + N", "新建会话"],
+    ["Ctrl + B", "切换侧栏"],
+    ["Ctrl + 1 … 0", "切换会话"],
     ["Ctrl + Shift + F", "查找会话"],
     ["F2", "重命名会话"],
     ["Ctrl + Enter", "发送或追问"],

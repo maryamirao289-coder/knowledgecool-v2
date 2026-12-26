@@ -63,9 +63,6 @@
   --hero: #163755;
   --solid: #136caa;
 }
-[data-theme="森林"] .mountains {
-  filter: hue-rotate(-65deg);
-}
 body {
   margin: 0;
   display: grid;
@@ -320,7 +317,7 @@ main {
 }
 .start {
   width: min(880px, 91%);
-  margin: clamp(26px, 8vh, 110px) auto 34px;
+  margin: clamp(24px, 6vh, 80px) auto 30px;
 }
 .hero {
   position: relative;
@@ -329,9 +326,9 @@ main {
   overflow: hidden;
   display: flex;
   align-items: center;
-  padding: 28px 4.5%;
+  padding: 20px 4.5%;
   background: linear-gradient(110deg, var(--hero), var(--soft));
-  height: clamp(130px, 18vh, 166px);
+  height: clamp(132px, 18.4vh, 168px);
   margin-bottom: 22px;
 }
 .hero h1 {
@@ -345,12 +342,51 @@ main {
   font-size: 15px;
 }
 .mountains {
+  --sun: #ffb768;
+  --sun-edge: #ffda8b;
+  --light: #fffaf1;
+  --haze: #d9e4ff;
+  --shore: #b2c9ff;
+  --land: #839ef0;
+  --peak: #6e8bea;
+  --ridge: #4964cc;
+  --ink: #273f9e;
   position: absolute;
-  right: -2%;
-  bottom: 0;
-  width: 65%;
+  right: 0;
+  bottom: -1px;
+  width: 61%;
   max-height: 100%;
   z-index: -1;
+}
+[data-theme="深色"] .mountains {
+  --sun: #e2e5ff;
+  --sun-edge: #b6c7ff;
+  --haze: #758ade;
+  --shore: #637bd0;
+  --land: #97afff;
+  --peak: #4d63ac;
+  --ridge: #2e478e;
+  --ink: #172862;
+}
+[data-theme="森林"] .mountains {
+  --sun: #ffdb95;
+  --sun-edge: #ffb872;
+  --haze: #83c9b2;
+  --shore: #56b69e;
+  --land: #52ab92;
+  --peak: #338573;
+  --ridge: #176957;
+  --ink: #0e473f;
+}
+[data-theme="海蓝"] .mountains {
+  --sun: #ffdfae;
+  --sun-edge: #ffe3c5;
+  --haze: #83d2fc;
+  --shore: #67c4ee;
+  --land: #53a6db;
+  --peak: #338bc5;
+  --ridge: #18588e;
+  --ink: #10385d;
 }
 .card {
   border-radius: 18px;
@@ -1012,13 +1048,14 @@ dialog .error {
 }
 @media (max-height: 760px) {
   .start {
-    margin-top: 26px;
+    margin-top: 18px;
   }
   .exampleTitle {
     margin-top: 18px;
   }
   .hero {
-    height: 120px;
+    margin-bottom: 16px;
+    height: 110px;
   }
   #bar {
     height: 58px;
@@ -1106,6 +1143,9 @@ body {
 @media (max-width: 1120px) {
   :lang(en) .brand {
     font-size: 15px;
+  }
+  :lang(en) .mountains {
+    width: 53%;
   }
   :lang(en) .hero p {
     display: none;

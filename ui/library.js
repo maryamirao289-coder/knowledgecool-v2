@@ -45,13 +45,20 @@ export function resetLibrary() {
   resetRecent();
   state = initial();
 }
+function opened() {
+  return {
+    ...initial(),
+    positions: state.positions,
+    pageIndex: state.pageIndex,
+  };
+}
 export function prepareSearch(query) {
-  if (query !== undefined) state = { ...initial(), query };
+  if (query !== undefined) state = { ...opened(), query };
   state.scope = "all";
   state.focus = false;
 }
 export function selectDocument(key, section = "", fromGraph = false) {
-  state = { ...initial(), key, section, fromGraph, explicit: true };
+  state = { ...opened(), key, section, fromGraph, explicit: true };
 }
 const basename = (k) => k.split("/").pop();
 const stem = (k) => basename(k).replace(/\.(md|txt)$/i, "");
