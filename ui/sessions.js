@@ -132,6 +132,7 @@ export async function execute(
       t.start = Date.now();
       t.profile = name;
       t.position = null;
+      t.followLiveTail = false;
       notify(w, false, t);
       let offset = 0,
         polling = false,

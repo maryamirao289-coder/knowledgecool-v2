@@ -127,7 +127,7 @@ export function paintBatch(w, t) {
 // Only append completed blocks. Avoid rebuilding formulas, copied code and
 // text ranges the user is still reading when the next delta arrives.
 const streams = new WeakMap();
-export function partial(t, sources, reset = false) {
+export function partial(t, sources, reset = false, mounting = false) {
   const node = $("#partial");
   if (!node || !t.partial) return;
   const sc = $("#reading"),
@@ -164,7 +164,13 @@ export function partial(t, sources, reset = false) {
   } else if (tail.lastChild) tail.lastChild.appendData(t.partial.slice(size));
   else tail.textContent = t.partial.slice(size);
   state.size = t.partial.length;
-  if (follow) sc.scrollTop = sc.scrollHeight;
+  // A remounted reader has no scroll position until the caller restores it.
+  if (mounting) return;
+  if (follow) {
+    sc.scrollTop = sc.scrollHeight;
+    t.position = null;
+  } else t.position = sc.scrollTop;
+  t.followLiveTail = follow;
 }
 
 export function conversation(main, w, { draw, saveControls, connectSave }) {
@@ -307,7 +313,10 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
   });
   if ($("#summary")) paintAnswer($("#summary"), t, t.summary, w.sources);
   else answersCache.delete(t);
-  partial(t, w.sources);
+  partial(t, w.sources, false, true);
+  // SVG controls affect line boxes and available height on small windows.
+  // Measure the final layout before restoring either scroll position.
+  icons();
   const nodes = main.querySelectorAll(
     ".question,details,.error,figure,.loading",
   );
@@ -316,7 +325,8 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
   const jump = $("#jumpTurn"),
     questions = jump ? [...main.querySelectorAll(".question")] : [];
   if (t.position != null) reading.scrollTop = t.position;
-  else if (t.pending && t.partial) reading.scrollTop = reading.scrollHeight;
+  else if ((t.pending && t.partial) || t.followLiveTail)
+    reading.scrollTop = reading.scrollHeight;
   else if (nodes.length)
     nodes[nodes.length - 1].scrollIntoView({ block: "start" });
   function syncScroll() {
@@ -326,6 +336,10 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
       reading.scrollHeight - reading.scrollTop - reading.clientHeight < 52
         ? null
         : reading.scrollTop;
+    // A non-streaming reply should open at its first line. When a live
+    // reply finishes, follow its last line only if the user was following it.
+    if (t.pending && t.partial) t.followLiveTail = t.position === null;
+    if (!t.pending) t.followLiveTail = false;
     if (jump) {
       const limit = reading.getBoundingClientRect().top + 42;
       const idx = questions.findLastIndex(

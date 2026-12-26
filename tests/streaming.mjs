@@ -98,6 +98,42 @@ await workspaceTests(async ({ page, click, errors, rpc, shot }) => {
   assert.equal(await page.locator("article img").count(), 0);
   assert.equal(await page.evaluate(() => window.requests), 1);
   assert.equal((await rpc("documents", "")).files.length, 0);
+  // On a follow-up the default live behavior is to keep reading at the end.
+  // Replacing the temporary content must not send the user back to its start.
+  await page.evaluate(() => {
+    window.reply = "";
+    window.done = null;
+  });
+  await page.fill("#follow", "给出具体的定时器计算步骤");
+  await click("send");
+  await page.waitForFunction(() => !!window.done);
+  await append("设时钟为 72 MHz，求重载值。\n\n".repeat(70) + "最终结论");
+  const distance = () =>
+    page
+      .locator("#reading")
+      .evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await page.waitForFunction(() =>
+    document.querySelector("#partial")?.textContent.includes("最终结论"),
+  );
+  assert.ok((await distance()) < 3);
+  await page.evaluate(() =>
+    window.done({
+      answer: window.reply,
+      model: "测试",
+      seconds: 1,
+      usage: { total: 42 },
+    }),
+  );
+  await page.waitForSelector('article[data-index="3"]');
+  const gap = await distance();
+  assert.ok(
+    gap < 3,
+    "completed live response jumped " + gap + "px away from the last line",
+  );
+  await click("library");
+  await click("home");
+  await page.waitForSelector('article[data-index="3"]');
+  assert.ok((await distance()) < 3);
   assert.deepEqual(errors, []);
   console.log(
     "Live math and fences, stable DOM, manual scroll and completion passed.",
