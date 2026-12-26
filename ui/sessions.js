@@ -224,6 +224,7 @@ export async function execute(
           }
         } else {
           t.messages = [...messages, answer];
+          if (w.mode === "vision") delete w.originalImage;
           t.graphic = null;
           if (t.summaryFile || !t.summary) {
             t.summary = "";

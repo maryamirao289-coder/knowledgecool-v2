@@ -40,6 +40,12 @@ await workspaceTests(async ({ page, click, shot, errors }) => {
     await page.fill("#draft", "1. PWM\n2. PID\n- PWM\n- UART\n- CAN");
     await click("dedup");
     assert.equal(await page.inputValue("#draft"), "PWM\nPID\nUART\nCAN");
+    await page.keyboard.press("Control+z");
+    assert.equal(
+      await page.inputValue("#draft"),
+      "1. PWM\n2. PID\n- PWM\n- UART\n- CAN",
+    );
+    await click("dedup");
     assert.deepEqual(await questions(), []);
     await click("send");
     await page.waitForFunction(() => window.response);

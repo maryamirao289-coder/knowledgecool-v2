@@ -275,7 +275,11 @@ export function editFailed(w, draw) {
       w.items = [];
       w.index = 0;
       w.draft = t.question;
-      if (w.mode === "vision") w.compress = false;
+      if (w.mode === "vision") {
+        if (w.originalImage) w.image = w.originalImage;
+        delete w.originalImage;
+        w.compress = false;
+      }
       draw();
       $("#draft")?.focus();
     }

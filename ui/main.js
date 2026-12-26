@@ -68,6 +68,7 @@ import {
   prepareSearch,
 } from "./library";
 import { suggestions } from "./suggestions";
+import { replaceRange } from "./completion";
 import { graphView, resetGraph, focusGraph, remapGraph } from "./graph";
 import {
   draftCount,
@@ -291,6 +292,30 @@ function connectSave() {
   $("#save").onchange = (e) => ((w.save = e.target.checked), persist(w));
   $("#fmt").onchange = (e) => ((w.fmt = e.target.value), persist(w));
 }
+function changedPrompt() {
+  return (
+    w.mode === "custom" &&
+    !!w.prompt.trim() &&
+    w.prompt !==
+      (Object.hasOwn(cfg.custom_prompts, w.promptName)
+        ? cfg.custom_prompts[w.promptName]
+        : "")
+  );
+}
+function confirmDraftChange(message, proceed) {
+  modal(
+    tr("保留当前草稿？"),
+    tr(message),
+    () => {
+      $("dialog").close();
+      proceed();
+    },
+    tr("放弃并切换"),
+    true,
+  );
+  $("#back").textContent = tr("继续编辑");
+  $("#back").focus();
+}
 function composer() {
   const example =
     w.mode === "vision"
@@ -360,9 +385,18 @@ function composer() {
   if (custom) {
     $("#prompt").oninput = (e) => (w.prompt = e.target.value);
     $("#prompts").onchange = (e) => {
-      w.promptName = e.target.value;
-      w.prompt = cfg.custom_prompts[w.promptName] || "";
-      draw();
+      const next = e.target.value;
+      const use = () => {
+        w.promptName = next;
+        w.prompt = cfg.custom_prompts[next] || "";
+        draw();
+        $("#prompt").focus();
+      };
+      if (!changedPrompt()) return use();
+      e.target.value = Object.hasOwn(cfg.custom_prompts, w.promptName)
+        ? w.promptName
+        : "";
+      confirmDraftChange("切换模板会替换尚未保存的提示词。", use);
     };
   } else if (w.mode === "vision") {
     bindQuality(w, persist);
@@ -382,9 +416,22 @@ async function attach(file) {
   try {
     const data = await job;
     if (loadingImages.get(target) !== job || target.mode !== "vision") return;
+    if (!sessions.includes(target)) return;
     target.image = data;
     persist(target);
-    if (w === target && page === "home") draw();
+    if (w === target && page === "home") {
+      const draft = $("#draft");
+      const focused = draft === document.activeElement;
+      const { selectionStart, selectionEnd, scrollTop } = draft;
+      draw();
+      const next = $("#draft");
+      if (focused) next.focus({ preventScroll: true });
+      next.setSelectionRange(selectionStart, selectionEnd);
+      next.scrollTop = scrollTop;
+    }
+  } catch (error) {
+    if (loadingImages.get(target) === job && sessions.includes(target))
+      toast(error.message);
   } finally {
     if (loadingImages.get(target) === job) loadingImages.delete(target);
   }
@@ -819,19 +866,53 @@ async function act(a, v) {
   if (a === "mode" || a === "length") {
     if (a === "mode" && w.sources.length && v !== w.mode)
       return toast(tr("请先移除参考笔记，或新建会话。"));
-    w[a] = v;
-    if (w.mode !== "vision") w.image = "";
-    if (["custom", "vision"].includes(w.mode)) w.batch = false;
-    bindings();
-    draw();
-    return $("#draft").focus();
+    const change = () => {
+      if (a === "mode" && v !== w.mode) {
+        if (w.mode === "vision") {
+          loadingImages.delete(w);
+          w.image = "";
+          w.compress = false;
+        }
+        if (changedPrompt()) {
+          w.prompt = cfg.custom_prompts[w.promptName] || "";
+        }
+      }
+      w[a] = v;
+      if (["custom", "vision"].includes(w.mode)) w.batch = false;
+      bindings();
+      const draft = $("#draft");
+      const { selectionStart, selectionEnd, scrollTop } = draft;
+      draw();
+      const next = $("#draft");
+      next.focus();
+      next.setSelectionRange(selectionStart, selectionEnd);
+      next.scrollTop = scrollTop;
+    };
+    if (a === "mode" && v !== w.mode) {
+      if (w.mode === "vision" && (w.image || loadingImages.has(w)))
+        return confirmDraftChange(
+          "切换模式会移除这张图片，问题文字将保留。",
+          change,
+        );
+      if (changedPrompt())
+        return confirmDraftChange(
+          "切换模式会丢弃尚未保存的提示词，问题文字将保留。",
+          change,
+        );
+    }
+    return change();
   }
   if (a === "example") {
-    w.draft = w.batch && w.draft ? w.draft + "\n" + v : v;
-    $("#draft").value = w.draft;
-    $("#draft").dispatchEvent(new Event("input"));
+    const draft = $("#draft");
+    const append = w.batch && draft.value.length;
+    replaceRange(
+      draft,
+      append ? draft.value.length : 0,
+      draft.value.length,
+      append && !draft.value.endsWith("\n") ? "\n" + v : v,
+    );
     persist(w);
-    return $("#draft").focus();
+    return;
   }
   if (a === "storePrompt" && !w.prompt.trim())
     return toast(tr("请先填写提示词"));
@@ -869,9 +950,15 @@ async function act(a, v) {
     );
   if (a === "editFailed") return editFailed(w, draw);
   if (a === "dedup" && w.batch && !w.items.length) {
-    w.draft = [...new Set(splitQuestions(w.draft))].join("\n");
-    draw();
-    return $("#draft").focus();
+    const draft = $("#draft");
+    replaceRange(
+      draft,
+      0,
+      draft.value.length,
+      [...new Set(splitQuestions(w.draft))].join("\n"),
+    );
+    persist(w);
+    return;
   }
   if (w.batch) {
     if (a === "previewBatch" && !w.items.length)

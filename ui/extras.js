@@ -19,8 +19,12 @@ export async function photo(file) {
     file.size > 10 * 1024 * 1024
   )
     throw Error(tr("请选择不超过 10 MB 的 PNG、JPEG 或 WebP"));
-  const bitmap = await createImageBitmap(file);
-  bitmap.close();
+  try {
+    const bitmap = await createImageBitmap(file);
+    bitmap.close();
+  } catch {
+    throw Error(tr("图片无法解码，请换一张完整的 PNG、JPEG 或 WebP 图片。"));
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
@@ -135,19 +139,24 @@ export function appearance(cfg, save) {
   const uploadInput = dialog.querySelector("#upload");
   const submit = dialog.querySelector(".primary");
   dialog.querySelector(".fields").oninput = preview;
+  let request = 0;
   uploadInput.onchange = async () => {
     if (!uploadInput.files[0]) return;
+    const current = ++request;
     submit.disabled = true;
+    $("#dialog-error").textContent = "";
     try {
-      image = await photo(uploadInput.files[0]);
-      if (uploadInput.isConnected && dialog.open) {
+      const next = await photo(uploadInput.files[0]);
+      if (current === request && uploadInput.isConnected && dialog.open) {
+        image = next;
         $("#reset").checked = false;
         preview();
       }
     } catch (err) {
-      $("#dialog-error").textContent = err.message;
+      if (current === request && uploadInput.isConnected && dialog.open)
+        $("#dialog-error").textContent = err.message;
     } finally {
-      submit.disabled = false;
+      if (current === request) submit.disabled = false;
     }
   };
   dialog.addEventListener(
@@ -212,7 +221,13 @@ export function prepareImage(w) {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  w.image = canvas.toDataURL("image/jpeg", 0.89);
+  const encoded = canvas.toDataURL("image/jpeg", 0.89);
+  if (!encoded.startsWith("data:image/jpeg;base64,"))
+    throw Error(tr("图片压缩失败，请改用原图。"));
+  // Keep the source in memory only until the first answer arrives or the
+  // user returns to the editor. Pins and retries use the actual sent image.
+  w.originalImage = w.image;
+  w.image = encoded;
 }
 export function illustrate(cfg, w, t, notify) {
   if (!cfg.image_api?.model)

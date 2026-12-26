@@ -1,4 +1,15 @@
 const en = {
+  "保留当前草稿？": "Keep the current draft?",
+  放弃并切换: "Discard and switch",
+  "切换模板会替换尚未保存的提示词。":
+    "Switching templates replaces the unsaved prompt.",
+  "切换模式会移除这张图片，问题文字将保留。":
+    "Switching modes removes this image. The question text will stay.",
+  "切换模式会丢弃尚未保存的提示词，问题文字将保留。":
+    "Switching modes discards the unsaved prompt. The question text will stay.",
+  "图片无法解码，请换一张完整的 PNG、JPEG 或 WebP 图片。":
+    "Cannot decode this image. Choose a valid PNG, JPEG or WebP.",
+  "图片压缩失败，请改用原图。": "Compression failed. Use the original image.",
   切换题目: "Switch question",
   导出格式: "Export format",
   "正在写入本机…": "Saving locally…",

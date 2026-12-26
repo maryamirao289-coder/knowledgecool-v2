@@ -354,7 +354,36 @@ await withBrowser(async (context, url) => {
   await page.waitForSelector("#toast.show", { state: "hidden" });
   await shot("english");
   assert.equal(await page.locator("[data-act=settings]").count(), 1);
+  await page.fill("#draft", "Preserve my original question");
+  await click("example");
+  await page.keyboard.press("Control+z");
+  assert.equal(
+    await page.inputValue("#draft"),
+    "Preserve my original question",
+  );
+  await page.click('[data-act="mode"][data-val="custom"]');
+  await page.fill("#prompt", "Summarize my notes");
+  await click("storePrompt");
+  await page.fill("#promptName", "Review");
+  await page.click("dialog footer .primary");
+  await page.waitForSelector("#prompts option[value=Review]", {
+    state: "attached",
+  });
+  await page.fill("#prompt", "Unsaved changes");
+  await page.selectOption("#prompts", "");
+  await page.click("dialog #back");
+  assert.equal(await page.inputValue("#prompts"), "Review");
+  assert.equal(await page.inputValue("#prompt"), "Unsaved changes");
   await page.click("[data-val=vision]");
+  await page.waitForSelector("dialog footer .danger");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.inputValue("#prompt"), "Unsaved changes");
+  await page.click("[data-val=vision]");
+  await page.click("dialog footer .danger");
+  assert.equal(
+    await page.inputValue("#draft"),
+    "Preserve my original question",
+  );
   const original = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 4096;
@@ -371,6 +400,9 @@ await withBrowser(async (context, url) => {
   await page.waitForSelector(".vision img");
   assert.equal(await page.isChecked("#compress"), false);
   await page.fill("#draft", "Keep my draft");
+  await page.click('[data-act="mode"][data-val="keyword"]');
+  await page.click("dialog #back");
+  assert.equal(await page.getAttribute(".vision img", "src"), original);
   await click("viewImage");
   await page.click(".imageZoom img");
   await page.waitForSelector(".imageZoom.actual");
@@ -386,7 +418,24 @@ await withBrowser(async (context, url) => {
   await page.waitForSelector(".vision img");
   await page.check("#compress");
   assert.match(await page.innerText("#imageInfo"), /2048 × 256/);
-  await page.uncheck("#compress");
+  await page.evaluate(() => {
+    const ask = window.pywebview.api.ask;
+    window.pywebview.api.ask = async (...args) => {
+      window.sentImage = args[3][0].image;
+      window.pywebview.api.ask = ask;
+      return { error: "Test image upload failure" };
+    };
+  });
+  await click("send");
+  await page.waitForSelector('[data-act="editFailed"]');
+  assert.match(
+    await page.evaluate(() => window.sentImage.slice(0, 26)),
+    /^data:image\/jpeg/,
+  );
+  await click("editFailed");
+  await page.waitForSelector(".vision img");
+  assert.equal(await page.isChecked("#compress"), false);
+  assert.equal(await page.getAttribute(".vision img", "src"), original);
   assert.match(await page.innerText("#imageInfo"), /4096 × 512/);
   await page.fill("#draft", "Describe this");
   await click("send");
