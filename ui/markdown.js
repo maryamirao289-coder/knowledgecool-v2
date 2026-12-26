@@ -10,26 +10,58 @@ import { button, esc, copy } from "./view";
 
 document.addEventListener("copy", copyRichSelection);
 
+// Consume the first unescaped matching delimiter. Looking ahead to the
+// *last* delimiter on a line merges adjacent formulas and swallows prose.
+function formulaToken(src, block) {
+  const prefix = block
+    ? /^ {0,3}(?:\$\$|\\\[)/.exec(src)?.[0]
+    : /^(?:\\\(|\\\[|\$\$|\$)/.exec(src)?.[0];
+  if (!prefix) return;
+  const open = prefix.trimStart();
+  let formula, end;
+  if (open === "$") {
+    const inline = /^\$(?![$\s])((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)/.exec(src);
+    if (!inline) return;
+    end = inline[0].length;
+    formula = inline[1];
+  } else {
+    const close = open === "\\[" ? "\\]" : open === "\\(" ? "\\)" : "$$";
+    let pos = prefix.length;
+    for (;;) {
+      pos = src.indexOf(close, pos);
+      if (pos < 0) return;
+      let j = pos;
+      while (j && src[j - 1] === "\\") j--;
+      if ((pos - j) % 2 === 0) break;
+      pos++;
+    }
+    formula = src.slice(prefix.length, pos);
+    if (!formula.trim() || (!block && /\n[ \t]*\n/.test(formula))) return;
+    end = pos + close.length;
+  }
+  if (block) {
+    const tail = /^[ \t]*(?:\n|$)/.exec(src.slice(end));
+    // Let the inline tokenizer retain any trailing punctuation or prose.
+    if (!tail) return;
+    end += tail[0].length;
+  }
+  return {
+    type: block ? "blockMath" : "inlineMath",
+    raw: src.slice(0, end),
+    formula,
+    display: open === "$$" || open === "\\[",
+  };
+}
+
 function math(block) {
-  const pattern = block
-    ? /^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n|$)/
-    : /^(?:\\\((.+?)\\\)|\$\$(.+?)\$\$|\$(?![$\s])((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)|\\\[(.+?)\\\])/;
   return {
     name: block ? "blockMath" : "inlineMath",
     level: block ? "block" : "inline",
     start(src) {
-      return src.search(block ? /(?:^|\n)(?:\$\$|\\\[)/ : /\\[\[(]|\$/);
+      return src.search(block ? /(?:^|\n) {0,3}(?:\$\$|\\\[)/ : /\\[\[(]|\$/);
     },
     tokenizer(src) {
-      const match = pattern.exec(src);
-      if (match)
-        return {
-          type: block ? "blockMath" : "inlineMath",
-          raw: match[0],
-          formula: match.slice(1).find(Boolean),
-          display:
-            block || match[0].startsWith("$$") || match[0].startsWith("\\["),
-        };
+      return formulaToken(src, block);
     },
     renderer(tok) {
       return `<span data-formula="${esc(tok.formula)}" data-display="${+tok.display}"></span>`;

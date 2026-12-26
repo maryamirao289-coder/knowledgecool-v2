@@ -1,6 +1,11 @@
 // Scan complete lines once. A blank line usually closes a Markdown block,
 // except inside fenced code or display math. The unfinished tail stays text.
 // The final answer is always parsed as a single document from the original.
+function closed(body, close) {
+  // A period or continuation after a formula is prose. It must not stall
+  // every subsequent paragraph until the request completes.
+  return close === "$$" ? body.includes("$$") : body.includes("\\]");
+}
 export class BlockCursor {
   scanned = 0;
   start = 0;
@@ -33,7 +38,7 @@ export class BlockCursor {
       return;
     }
     if (this.equation) {
-      if (body.endsWith(this.equation)) {
+      if (closed(body, this.equation)) {
         this.equation = "";
         this.ready = this.start;
       }
@@ -54,7 +59,7 @@ export class BlockCursor {
         ? "\\]"
         : "";
     if (close) {
-      if (body.length > 2 && body.endsWith(close)) this.ready = this.start;
+      if (closed(body.slice(2), close)) this.ready = this.start;
       else this.equation = close;
     }
   }

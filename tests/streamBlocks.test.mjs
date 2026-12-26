@@ -45,3 +45,15 @@ test("does not interpret inline examples, prices or escaped brackets as displays
     assert.equal(c.advance(value), value.length);
   }
 });
+
+test("closing a formula with Chinese punctuation unblocks following paragraphs", () => {
+  for (const src of [
+    "$$\nT=1/f\n$$。\n",
+    "\\[\nx=y\n\\]，所以\n",
+    "$$a=b$$、$$c=d$$。\n",
+  ]) {
+    const cursor = new BlockCursor();
+    const text = src + "\n下一个知识点。\n\n";
+    assert.equal(cursor.advance(text), text.length);
+  }
+});

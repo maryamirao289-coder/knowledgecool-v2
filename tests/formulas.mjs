@@ -1,6 +1,95 @@
 import { workspaceTests } from "./workspace.mjs";
 import assert from "node:assert/strict";
 await workspaceTests(async ({ rpc, page, click, errors, shot }) => {
+  const raw = String.raw;
+  const samples = [
+    raw`周期 \(T\) ：
+\[
+T=t_{\text{on}}+t_{\text{off}}
+\]
+输出端接一个低通。`,
+    raw`  \[
+   f=\frac{1}{T}
+  \]`,
+    raw`- 占空比 \(D\)：
+  \[
+  D=\frac{t_{on}}{T}\times 100\%
+  \]`,
+    raw`频率
+$$
+f=\frac{1}{T}
+$$
+功率`,
+    raw`周期由 \(t_{\text{on}}\) 与 \(t_{\text{off}}\) 组成。`,
+    raw`- **周期** \(T\)
+
+  \[
+  T=t_{\text{on}}+t_{\text{off}}
+  \]`,
+    raw`$$
+\begin{aligned}
+ D&=\frac{t_{on}}{T}\\
+ f&=\frac1T
+\end{aligned}
+$$`,
+    raw`  $$
+  V_{avg}=D\cdot V_H
+  $$`,
+    raw`\[
+V_{avg}=D\cdot V_H
+\]。`,
+    raw`设定 $t_{on}$ 为正，$D \in [0,1]$。`,
+    raw`\[
+P_{\text{out}}=V_{\text{out}}I_{\text{out}}=V_{\text{out}}\frac{V_{\text{out}}}{R_L}=D^2\frac{V_{\text{in}}^2}{R_L}\approx50\,\text{W}
+\]`,
+    raw`\[
+\begin{bmatrix}
+1 & 2\\[4pt]
+3 & 4
+\end{bmatrix}
+\]`,
+    raw`\(
+  x^2 + y^2
+\)`,
+    raw`价格 $20，美金 $30，频率 $f=1/T$。`,
+    raw`简写 \[f = \frac{1}{T}\] 对计算有用。`,
+    raw`另有 $$t_{on}=2\,\mathrm{ms}$$ 参数。`,
+    raw`代码 ` + "\x60\\[f=1/T\\]\x60",
+    raw`交流 $$a=b$$，直流 $$a=c$$。`,
+    raw`$$a=b$$、$$a=c$$`,
+    raw`控制 $k_p$ 。价格 $20/kg，采购 $30/kg。`,
+    raw`$\$5+\$10=15$`,
+    raw`\[\begin{aligned} x &= 1 \\[1ex] y &=2\end{aligned}\]`,
+    raw`$$
+x = 2
+$$。`,
+  ];
+  const layout = await page.evaluate(async (sources) => {
+    const { render } = await import("/markdown.js");
+    const node = document.createElement("article");
+    node.style.cssText =
+      "position:fixed;left:-5000px;top:0;width:320px;padding:12px";
+    document.body.append(node);
+    try {
+      return sources.map((source) => {
+        render(node, source);
+        return [
+          node.querySelectorAll(".katex").length,
+          node.querySelectorAll(".katex-error").length,
+          Math.max(0, node.scrollWidth - node.clientWidth),
+        ];
+      });
+    } finally {
+      node.remove();
+    }
+  }, samples);
+  const counts = [
+    2, 1, 2, 1, 2, 2, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 0, 2, 2, 1, 1, 1, 1,
+  ];
+  assert.deepEqual(
+    layout,
+    counts.map((count) => [count, 0, 0]),
+  );
   const math =
     String.raw`# PWM 的周期与频率
 
