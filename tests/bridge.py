@@ -94,6 +94,8 @@ def main():
             "note",
             "save_note",
             "pins",
+            "chat_archive",
+            "archived_chats",
             "pin",
             "wallpaper",
             "export",

@@ -8,6 +8,8 @@ import {
   wallpaper,
 } from "./extras";
 import { forkChat, renameChat, findChat, revealChat } from "./history";
+import { archives, closePinned } from "./archives";
+import { restoreSession, searchChats } from "./branches";
 import { createPinStore } from "./pins";
 import { tr, setLanguage, english } from "./lang";
 import "./style.css";
@@ -84,6 +86,7 @@ import { hasUnsavedChat, needsExitWarning } from "./unsaved";
 const {
   persist,
   remove: deletePin,
+  forget: forgetPin,
   flushPins,
 } = createPinStore(
   (uid, state) => api("pin", uid, state),
@@ -530,21 +533,44 @@ function close(s) {
   if (w === s) w = sessions[0];
   draw();
 }
+function browseArchives(query = "") {
+  return archives(
+    () => sessions.length < 10,
+    (record, term) => {
+      persist(w);
+      w = restoreSession(record, cfg);
+      const hit = term && searchChats([w], term, 1)[0];
+      if (hit && w.items[hit.index]) w.index = hit.index;
+      sessions.unshift(w);
+      go("home");
+      if (hit)
+        requestAnimationFrame(() => {
+          if (w === hit.chat && page === "home") revealChat(hit, term);
+        });
+    },
+    query,
+  );
+}
 async function act(a, v) {
   if (a === "sidebar") return toggleSidebar();
   if (["home", "library", "graph", "study", "console"].includes(a))
     return go(a);
+  if (a === "archiveChats") return browseArchives();
   if (a === "findChat")
-    return findChat([w, ...sessions.filter((s) => s !== w)], (hit, term) => {
-      persist(w);
-      w = hit.chat;
-      if (w.items[hit.index]) w.index = hit.index;
-      page = "home";
-      draw();
-      requestAnimationFrame(() => {
-        if (w === hit.chat && page === "home") revealChat(hit, term);
-      });
-    });
+    return findChat(
+      [w, ...sessions.filter((s) => s !== w)],
+      (hit, term) => {
+        persist(w);
+        w = hit.chat;
+        if (w.items[hit.index]) w.index = hit.index;
+        page = "home";
+        draw();
+        requestAnimationFrame(() => {
+          if (w === hit.chat && page === "home") revealChat(hit, term);
+        });
+      },
+      browseArchives,
+    );
   if (a === "renameChat")
     return renameChat(v === "" || v == null ? w : sessions[v], async (chat) => {
       await persist(chat);
@@ -716,18 +742,32 @@ async function act(a, v) {
     const s = sessions[v];
     if (s.running) return toast(tr("会话仍在生成"));
     if (saving(s)) return toast(tr("正在保存，请稍候"));
-    return s.pinned || s.items.length || hasUnsavedChat(s, cfg.custom_prompts)
+    if (s.pinned)
+      return closePinned(
+        s,
+        async () => {
+          await persist(s);
+          s.pinned = false;
+          try {
+            await api("chat_archive", "store", s.uid);
+          } catch (err) {
+            s.pinned = true;
+            throw err;
+          }
+          forgetPin(s.uid);
+          close(s);
+          toast(tr("已归档，可从侧栏恢复"));
+        },
+        async () => {
+          await removePin(s);
+          close(s);
+        },
+      );
+    return s.items.length || hasUnsavedChat(s, cfg.custom_prompts)
       ? modal(
           tr("关闭会话"),
-          s.pinned
-            ? tr("关闭并删除本地常驻会话？已导出的文件不受影响。")
-            : tr("未保存的内容将随会话关闭而清除。"),
-          async () => {
-            if (s.pinned) {
-              await removePin(s);
-            }
-            close(s);
-          },
+          tr("未保存的内容将随会话关闭而清除。"),
+          () => close(s),
           tr("确认关闭"),
           true,
         )
@@ -1047,24 +1087,7 @@ async function boot() {
   w.prompt = cfg.custom_prompts[w.promptName] || "";
   const pins = await api("pins");
   if (pins.length) {
-    sessions = pins.map((p) => ({
-      ...workspace(),
-      ...p,
-      running: false,
-      pinned: true,
-      request: null,
-      stop: false,
-      items: (p.items || []).map((t) => ({
-        ...thread(t.question),
-        ...t,
-        pending: "",
-        partial: "",
-      })),
-    }));
-    for (const session of sessions) {
-      const first = session.items[0]?.messages[0];
-      if (first && session.mode === "vision") first.image = session.image;
-    }
+    sessions = pins.map((p) => restoreSession(p, cfg));
     w = sessions[0];
   }
   for (const session of sessions) {

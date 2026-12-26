@@ -29,6 +29,27 @@ export function workspace() {
   };
 }
 export const active = (w) => w.items[w.index];
+export function restoreSession(data, cfg) {
+  const session = {
+    ...workspace(),
+    ...data,
+    running: false,
+    pinned: true,
+    request: null,
+    stop: false,
+    items: (data.items || []).map((t) => ({
+      ...thread(t.question),
+      ...t,
+      pending: "",
+      partial: "",
+    })),
+  };
+  const first = session.items[0]?.messages[0];
+  if (first && session.mode === "vision") first.image = session.image;
+  session.profile ||= active(session)?.profile || cfg.selected_api_profile;
+  session.manual ??= !!cfg.manual_model;
+  return session;
+}
 // Creating a branch is a local copy. Its first request is always explicit.
 // Use a fresh identity for both the pin and the auto-export destination.
 export function buildBranch(parent, source, answerIndex, edit, label) {

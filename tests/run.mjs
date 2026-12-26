@@ -19,6 +19,7 @@ const cases = [
   "./dashboard.mjs",
   "./models.mjs",
   "./branches.mjs",
+  "./archives.mjs",
 ];
 await suite(async () => {
   for (const file of cases) {

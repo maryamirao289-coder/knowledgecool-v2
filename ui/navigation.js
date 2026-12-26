@@ -56,7 +56,7 @@ export function navigation(page, sessions, w) {
   side.innerHTML = `<div class="brand">${logo}<span>${tr("知识库")}</span>${b("help", "circle-help", "", "icon help", tr("使用指南") + "  F1")}</div>
   ${b("new", "plus", tr("新建会话"), "primary new", tr("新建会话  Ctrl + N"))}
   <nav>${pages.map(([p, icon, label]) => b(p, icon, tr(label), p === page ? "selected" : "")).join("")}</nav>
-  <div class="minor row"><span>${tr("会话")}</span> <small>${sessions.length} / 10</small><span class="grow"></span>${b("findChat", "search", "", "icon", tr("查找会话") + "  Ctrl Shift F")}${b("renameChat", "pencil", "", "icon", tr("重命名会话") + "  F2")}</div>
+  <div class="minor row"><span>${tr("会话")}</span> <small>${sessions.length} / 10</small><span class="grow"></span>${b("findChat", "search", "", "icon", tr("查找会话") + "  Ctrl Shift F")}${b("archiveChats", "archive", "", "icon", tr("会话归档"))}${b("renameChat", "pencil", "", "icon", tr("重命名会话") + "  F2")}</div>
   <div class="history grow">${sessions
     .map((s, j) => {
       const current = s === w && page === "home";

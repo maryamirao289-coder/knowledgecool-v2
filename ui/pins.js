@@ -128,5 +128,10 @@ export function createPinStore(write, onError) {
     for (const s of sessions) persist(s);
     await Promise.all([...queue.values()].map((entry) => entry.task));
   }
-  return { persist, remove: (uid) => save(uid, null), flushPins };
+  return {
+    persist,
+    remove: (uid) => save(uid, null),
+    forget: (uid) => queue.delete(uid),
+    flushPins,
+  };
 }

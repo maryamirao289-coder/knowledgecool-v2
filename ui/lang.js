@@ -1,4 +1,41 @@
 const en = {
+  关闭常驻会话: "Close pinned chat",
+  "归档后不再自动打开，随时可从侧栏恢复。已导出的文档不受影响。":
+    "An archived chat won’t open on startup. Restore it from the sidebar at any time. Exported notes stay in place.",
+  "未完成的回答不会归档，需要保留时请先复制。":
+    "Interrupted replies are not archived. Copy them first if needed.",
+  归档并关闭: "Archive and close",
+  删除本地副本: "Delete local copy",
+  会话归档: "Chat archive",
+  搜索归档: "Search archived chats",
+  "搜索标题、问答、草稿和总结":
+    "Search titles, questions, answers, drafts and summaries",
+  "↑ ↓ 选择 · Enter 恢复": "↑ ↓ Select · Enter Restore",
+  "仅在本机搜索。恢复后重新常驻，不会发送请求。":
+    "Search stays on this device. Restoring pins the chat without contacting a model.",
+  恢复会话: "Restore chat",
+  题目数: "Topics",
+  问答轮数: "Turns",
+  移入回收站: "Move to Recycle Bin",
+  没有匹配的归档: "No matching archives",
+  "关闭常驻会话时，可在这里保留归档。":
+    "Close a pinned chat to keep an archive here.",
+  加载更多: "Load more",
+  已跳过无法读取的会话: "Unreadable chats skipped",
+  "正在搜索…": "Searching…",
+  "将归档移入回收站？": "Move this archive to the Recycle Bin?",
+  "已导出的文档不受影响。": "Exported files will remain intact.",
+  归档已移入回收站: "Archive moved to the Recycle Bin",
+  会话文件路径异常: "Invalid chat file path",
+  常驻会话格式异常: "Invalid pinned chat format",
+  常驻会话编号异常: "Invalid pinned chat ID",
+  "该会话已归档，请先恢复。": "Restore this archived chat before editing.",
+  "目标会话已存在，无法覆盖。":
+    "A chat with this ID already exists. No changes made.",
+  "归档已更改，请重新打开列表。":
+    "The archive changed. Reopen the list to refresh it.",
+  未知的会话操作: "Unknown chat action",
+  "已归档，可从侧栏恢复": "Archived. Restore it from the sidebar.",
   预览并选题: "Review batch",
   仅选首次出现: "Select unique questions",
   "按原顺序独立请求，未勾选的题目留在队列中。":

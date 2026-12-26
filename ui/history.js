@@ -1,4 +1,4 @@
-import { $, esc, i, modal, field } from "./view";
+import { $, esc, i, modal, field, button as b } from "./view";
 import { tr } from "./lang";
 import { title } from "./sessions";
 import { buildBranch, searchChats, active } from "./branches";
@@ -80,7 +80,7 @@ function partTitle(hit) {
     .filter(Boolean)
     .join(" · ");
 }
-export function findChat(chats, open) {
+export function findChat(chats, open, archived) {
   let results = [],
     selected = 0;
   modal(
@@ -88,7 +88,7 @@ export function findChat(chats, open) {
     `<div id="chatFinder">
    <label class="search">${i("search")}<input id="findChats" type="search" maxlength="128" autocomplete="off" placeholder="${tr("搜索已打开会话中的问题、回答和总结")}" role="combobox" aria-expanded="true" aria-controls="chatMatches"></label>
    <div class="scroll" role="listbox" id="chatMatches"></div>
-   <div class="row"><small id="chatHitCount" role="status" class="grow"></small><small>${tr("↑ ↓ 选择 · Enter 跳转")}</small></div>
+   <div class="row"><small id="chatHitCount" role="status" class="grow"></small> <small>${tr("↑ ↓ 选择 · Enter 跳转")}</small>${b("lookupArchive", "archive", tr("会话归档"))}</div>
    </div>`,
     () => {
       if (results[selected]) open(results[selected], input.value.trim());
@@ -99,6 +99,7 @@ export function findChat(chats, open) {
     list = $("#chatMatches"),
     submit = $("dialog footer .primary");
   $("dialog footer").hidden = true;
+  $('dialog [data-act="lookupArchive"]').onclick = () => archived(input.value);
   function move(delta) {
     if (!results.length) return;
     list.children[selected].setAttribute("aria-selected", "false");

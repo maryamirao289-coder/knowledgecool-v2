@@ -1,0 +1,71 @@
+.erasePin {
+  margin-right: auto;
+  color: var(--muted);
+}
+.erasePin:hover,
+.archiveRow .icon:hover {
+  color: #c24a5a;
+}
+#archiveBox .search input {
+  min-width: 0;
+  width: 100%;
+}
+.archiveHelp {
+  margin: 14px 0 8px;
+}
+#archiveRows {
+  height: clamp(190px, 44vh, 470px);
+  border-block: 1px solid var(--line);
+  padding: 5px 2px;
+  margin-bottom: 12px;
+}
+.archiveRow {
+  border-radius: 12px;
+  gap: 4px;
+  padding-right: 6px;
+}
+.archiveRow button.grow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
+  justify-content: stretch;
+  gap: 5px;
+  white-space: normal;
+  padding: 11px 14px;
+}
+.archiveRow:not(.on):hover {
+  background: var(--fade);
+}
+.archiveRow.on button.grow {
+  color: var(--active);
+}
+.archiveRow button.grow:hover {
+  background: transparent;
+}
+.archiveRow button.grow span {
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+#archiveRows .empty {
+  height: 100%;
+  gap: 10px;
+}
+#archiveRows .empty svg {
+  width: 30px;
+  height: 30px;
+}
+dialog:has(#archiveBox) {
+  width: min(640px, 94vw);
+}
+@media (max-width: 1150px) {
+  body:not(.compact) #side .minor.row {
+    gap: 2px;
+    padding-left: 5px;
+    padding-right: 0;
+  }
+  body:not(.compact) #side .minor.row small {
+    display: none;
+  }
+}

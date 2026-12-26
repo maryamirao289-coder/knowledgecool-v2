@@ -8,7 +8,7 @@ import time
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from . import (
     archive,
@@ -22,6 +22,7 @@ from . import (
     responses,
     sources,
 )
+from .chat_store import ChatStore
 from .pages import read_page
 from .search import Queries, Superseded
 from .storage import (
@@ -36,35 +37,6 @@ from .storage import (
 from .transport import Cancelled, Control
 
 
-def _valid_thread(thread):
-    if not isinstance(thread, dict) or not isinstance(thread.get("question"), str):
-        return False
-    messages = thread.get("messages", [])
-    return (
-        isinstance(messages, list)
-        and len(messages) % 2 == 0
-        and all(
-            isinstance(thread.get(field, ""), str)
-            for field in (
-                "draft",
-                "summary",
-                "profile",
-                "file",
-                "autoFile",
-                "summaryFile",
-                "error",
-            )
-        )
-        and isinstance(thread.get("usage", 0), (int, float))
-        and all(
-            isinstance(m, dict)
-            and isinstance(m.get("content"), str)
-            and m.get("role") == ("assistant" if index % 2 else "user")
-            for index, m in enumerate(messages)
-        )
-    )
-
-
 class Desktop:
     def __init__(
         self,
@@ -74,7 +46,7 @@ class Desktop:
         choose_archive=None,
         choose_report=None,
     ):
-        self._pins = data / "pinned"
+        self._chats = ChatStore(data / "pinned")
         self._background = data / "wallpaper.json"
         self._choose = choose_folder
         self._choose_map = choose_map
@@ -350,85 +322,23 @@ class Desktop:
             )
 
     def pins(self):
-        items = []
         with self._files:
-            for path in self._pins.glob("*.json"):
-                try:
-                    pin = read_json(path, {})
-                    uid = pin.get("uid")
-                    if not isinstance(uid, str) or str(UUID(uid)) != path.stem:
-                        raise ValueError("常驻会话编号异常")
-                    threads = pin.get("items", [])
-                    if (
-                        not isinstance(threads, list)
-                        or not all(
-                            isinstance(pin.get(key, ""), str)
-                            for key in (
-                                "draft",
-                                "label",
-                                "profile",
-                                "prompt",
-                                "promptName",
-                                "image",
-                            )
-                        )
-                        or pin.get("mode", "keyword")
-                        not in ("keyword", "description", "custom", "vision")
-                        or pin.get("length", "medium")
-                        not in ("short", "medium", "detailed")
-                        or pin.get("fmt", "md") not in ("md", "txt")
-                        or not isinstance(pin.get("index", 0), int)
-                        or not 0 <= pin.get("index", 0) < max(1, len(threads))
-                        or not all(_valid_thread(t) for t in threads)
-                    ):
-                        raise ValueError("常驻会话格式异常")
-                    root = pin.pop("_library_root", None)
-                    sources.restore(pin, self._library, root == str(self._library.root))
-                    for t in threads:
-                        self._restore_exports(t, root)
-                    items.append((path.stat().st_mtime_ns, pin))
-                except (OSError, ValueError, TypeError):
-                    self._warnings.add("部分常驻会话无法读取，已保留原文件。")
-        return [pin for _, pin in sorted(items, key=lambda entry: -entry[0])]
-
-    def _restore_exports(self, thread, root):
-        """A relative filename is meaningful only inside its original library."""
-        saved = thread.pop("_auto", None)
-        if root is None and isinstance(saved, dict):
-            root = saved.get("root")
-        same = root is None or (
-            isinstance(root, str) and Path(root) == self._library.root
-        )
-        if same:
-            self._library.restore(thread.get("handle"), saved)
-        for name in ("file", "autoFile", "savedFile", "summaryFile"):
-            key = thread.get(name)
-            if not key:
-                continue
-            if same:
-                try:
-                    self._library.resolve(key)
-                    continue
-                except (OSError, ValueError, RuntimeError):
-                    pass
-            thread.pop(name, None)
-        if not thread.get("savedFile"):
-            thread.pop("savedTurns", None)
+            return self._chats.opened(self._library, self._warnings)
 
     def pin(self, uid, state):
-        path = self._pins / (str(UUID(uid)) + ".json")
         with self._files:
-            if state is None:
-                path.unlink(missing_ok=True)
-            else:
-                record = deepcopy(state)
-                record["_library_root"] = str(self._library.root)
-                for t in record.get("items", []):
-                    t.pop("_auto", None)
-                    saved = self._library.remember(t.get("handle"))
-                    if saved:
-                        t["_auto"] = saved
-                write_json(path, record)
+            self._chats.save(uid, state, self._library)
+
+    def archived_chats(self, query="", ticket=""):
+        try:
+            with self._queries.running(ticket) as check, self._files:
+                return self._chats.archives(query, check)
+        except Superseded:
+            return {"items": [], "cancelled": True}
+
+    def chat_archive(self, action, uid, revision=""):
+        with self._files:
+            return self._chats.change(action, uid, revision, self._library)
 
     def wallpaper(self, data):
         with self._files:
