@@ -12,6 +12,7 @@ from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 
 from . import review, views
+from .graph import bindings
 from .storage import Library, _fingerprint, _inventory, now_stamp
 
 FORMAT = "KnowledgeCool.library.1"
@@ -63,6 +64,12 @@ def _metadata(meta):
                 isinstance(values, list) and all(isinstance(x, str) for x in values)
             )
             clean[field] = values if field == "tags" else [_name(x) for x in values]
+        if "resolutions" in record:
+            selected = bindings(record)
+            _require(record["resolutions"] == selected and len(selected) <= 512)
+            clean["resolutions"] = {
+                name: _name(target) for name, target in selected.items()
+            }
         if record.get("favorite") is True:
             clean["favorite"] = True
         records[_name(key)] = clean

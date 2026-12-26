@@ -4,7 +4,7 @@ import { headingText, selectionText } from "./formulas";
 import { api, i, esc, button as b, icons, toast, copy } from "./view";
 import { render, highlight, clearHighlight, largeDocument } from "./markdown";
 import { relationList, linkDialog, unlinkDialog, pretty } from "./relations";
-import { followReference } from "./references";
+import { followReference, forgetReference } from "./references";
 import { network } from "./network";
 
 function sectionKey(title) {
@@ -396,6 +396,9 @@ export function display(
         links.scrollTop = y;
         break;
       }
+      case "forgetReference":
+        forgetReference(key, graph?.resolutions[key]?.[v], loadLinks);
+        break;
       case "resolveRef": {
         const ref = graph?.missing[key]?.[v];
         if (ref) follow(ref.text, ref.wiki);

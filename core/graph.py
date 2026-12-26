@@ -93,6 +93,33 @@ def destination(raw, wiki):
     return name, unquote(section).strip()
 
 
+def short_name(raw):
+    """Only ambiguous short wiki names can be bound. Explicit paths keep priority."""
+    if not isinstance(raw, str) or not 0 < len(raw) <= 512:
+        return ""
+    dest = destination(raw, True)
+    if not dest or not dest[0] or "/" in dest[0]:
+        return ""
+    return normalize(dest[0])
+
+
+def bindings(record):
+    values = record.get("resolutions")
+    if not isinstance(values, dict):
+        return {}
+    return {
+        name: target
+        for name, target in values.items()
+        if isinstance(name, str)
+        and name
+        and len(name) <= 1536
+        and "/" not in name
+        and normalize(name) == name
+        and isinstance(target, str)
+        and target
+    }
+
+
 @dataclass(frozen=True)
 class Facts:
     title: str
@@ -163,6 +190,8 @@ class Resolver:
     """Resolve current names first. Do not guess between duplicate note names."""
 
     def __init__(self, files, records, facts):
+        self.bindings = {}
+        self.keys = set(facts)
         self.paths = defaultdict(set)
         self.names = defaultdict(set)
         self.aliases = defaultdict(set)
@@ -170,6 +199,8 @@ class Resolver:
         self.previous = defaultdict(list)
         for f in files:
             key = f["key"]
+            if selected := bindings(records.get(key, {})):
+                self.bindings[key] = selected
             self._register(self.paths, key, key, full=True)
             self._register(self.names, key, key)
             for name in (label(key), facts[key].title):
@@ -201,6 +232,14 @@ class Resolver:
         name, heading = dest
         if not name:
             return {"key": source, "section": heading}
+        if wiki and "/" not in name and source in self.bindings:
+            chosen = self.bindings[source].get(normalize(name))
+            if chosen:
+                if chosen in self.keys:
+                    return {"key": chosen, "section": heading}
+                # A manually chosen target was removed outside the app. Never
+                # silently switch the link to an unrelated namesake.
+                return {"key": "", "section": heading, "unavailable": chosen}
         rooted = name.startswith("/")
         relative = name.startswith(("./", "../"))
         base = posixpath.dirname(source)
@@ -402,4 +441,15 @@ def build_graph(files, records, facts):
         shared[term] = hits
         for k in hits:
             counts[k] += 1
-    return {"edges": edges, "missing": dict(missing), "concepts": shared}, resolver
+    return {
+        "edges": edges,
+        "missing": dict(missing),
+        "concepts": shared,
+        "resolutions": {
+            source: [
+                {"name": name, "target": target, "available": target in keys}
+                for name, target in selected.items()
+            ]
+            for source, selected in resolver.bindings.items()
+        },
+    }, resolver

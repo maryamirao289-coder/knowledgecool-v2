@@ -32,6 +32,60 @@ class GraphTests(unittest.TestCase):
             (e["from"], e["to"]) for e in self.api.graph()["edges"] if e["kind"] == kind
         }
 
+    def test_saved_choice_scoped_per_source_and_follows_explicit_moves(self):
+        from core import archive
+
+        first = self.add("甲/PWM.md", "# 原理")
+        second = self.add("乙/PWM.md", "# 原理")
+        source = self.add("丙/笔记.md", "[[PWM#1]] [[pwm#2]] [[/甲/PWM.md]]")
+        independent = self.add("丁/笔记.md", "[[PWM]]")
+        self.api.change("bind_ref", [source, second], "PWM#1")
+        self.assertEqual(
+            self.api.reference(source, "PWM#2", True), {"key": second, "section": "2"}
+        )
+        self.assertEqual(self.api.reference(source, "/甲/PWM.md", True)["key"], first)
+        self.assertTrue(self.api.reference(independent, "PWM", True)["ambiguous"])
+        self.assertEqual(self.edges("link"), {(source, first), (source, second)})
+        self.assertNotIn(source, self.api.graph()["missing"])
+        moved = self.api.change("rename", [second], "控制")
+        origin = self.api.change("rename", [source], "资料")
+        self.assertEqual(self.api.reference(origin, "pwm", True)["key"], moved)
+        self.assertEqual(self.api.read(origin), "[[PWM#1]] [[pwm#2]] [[/甲/PWM.md]]")
+        portable = self.root / "lib.zip"
+        archive.create(self.lib, portable)
+        restored = Library(archive.read(portable, self.root)["path"])
+        self.assertEqual(restored.reference(origin, "PWM", True)["key"], moved)
+        self.api.change("forget_ref", [origin], {"name": "pwm", "target": moved})
+        self.assertEqual(self.api.reference(origin, "PWM", True)["key"], first)
+        self.assertNotIn(origin, self.api.graph()["resolutions"])
+
+    def test_choice_rejects_invalid_and_stale_requests(self):
+        source = self.add("目录.md", "[[同名]]")
+        target = self.add("甲/同名.md")
+        self.add("乙/同名.md")
+        other = self.add("甲/另一个.md")
+        for key, raw in [
+            (other, "同名"),
+            (target, "/甲/同名"),
+            (target, None),
+            (target, "../同名"),
+            (target, "另一个"),
+        ]:
+            with self.assertRaises(ValueError):
+                self.api.change("bind_ref", [source, key], raw)
+        self.api.change("bind_ref", [source, target], "同名")
+        with self.assertRaises(ValueError):
+            self.api.change("forget_ref", [source], {"name": "同名", "target": other})
+        (self.docs / target).unlink()
+        self.assertEqual(
+            self.api.reference(source, "同名", True)["unavailable"], target
+        )
+        self.assertFalse(self.api.graph()["resolutions"][source][0]["available"])
+        self.add(target)
+        with patch("core.storage.send_to_recycle_bin", lambda p: p.unlink()):
+            self.api.change("delete", [target], "")
+        self.assertEqual(self.api.graph()["resolutions"], {})
+
     def test_example_notes_stay_local_when_titles_collide(self):
         self.add("PWM.md", "# My own PWM")
         self.add("学习/定时计数.md", "# My own counter")

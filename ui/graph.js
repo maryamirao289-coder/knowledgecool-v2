@@ -15,7 +15,7 @@ import {
 import { tr } from "./lang";
 import { network, matchNodes, subgraph, shortestPath } from "./network";
 import { describePath, pathDialog } from "./routes";
-import { followReference } from "./references";
+import { followReference, forgetReference } from "./references";
 import { mapCanvas } from "./mapCanvas";
 import {
   relationList,
@@ -700,6 +700,12 @@ export function graphView(main, { openDocument, go, startFromNotes }) {
       panel.scrollTop = y;
       return;
     }
+    if (a === "forgetReference")
+      return forgetReference(
+        s.selected,
+        graph?.resolutions[s.selected]?.[v],
+        load,
+      );
     if (a === "resolveRef") {
       const source = s.selected;
       const ref = graph?.missing[source]?.[v];

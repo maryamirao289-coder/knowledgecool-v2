@@ -1,4 +1,20 @@
 const en = {
+  请选择有效的同名引用目标: "Choose a valid target for this reference",
+  "引用或目标已变化，请刷新后重试":
+    "The reference or its target changed. Refresh and try again.",
+  请先清理不再使用的引用选择:
+    "Remove unused reference choices before adding more.",
+  "已指定的笔记不存在，请在相关文档中解除指定。":
+    "The target is missing. Clear its saved choice in Related notes.",
+  为当前笔记记住此同名引用: "Remember this choice for this note",
+  "适用于这篇笔记中相同短名的各章节。只更新文档库元数据，可在相关文档中解除。":
+    "Applies to all sections of this short name in this note. Stored in library metadata. Undo in Related notes.",
+  解除引用指定: "Clear saved target",
+  "恢复按路径和名称查找。保留两篇笔记及其正文。":
+    "Resume matching by path and name. Both notes and their contents are preserved.",
+  已解除指定: "Saved target cleared",
+  解除指定: "Clear choice",
+  已指定的引用: "Saved reference targets",
   查看差异: "Compare versions",
   另存草稿副本: "Save a draft copy",
   此处已删除: "No lines here",

@@ -70,6 +70,7 @@ export function network(data) {
     edges,
     adjacency,
     missing: data.missing || {},
+    resolutions: data.resolutions || {},
     warning: data.warning,
   };
 }

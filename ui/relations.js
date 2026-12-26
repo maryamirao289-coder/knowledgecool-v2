@@ -73,6 +73,22 @@ export function relationList(
       ${list.length > limit ? b("moreLinks", "chevron-down", tr("展开其余") + " (" + (list.length - limit) + ")", "moreLinks", "", kind) : ""}
     </section>`);
   }
+  const choices = graph.resolutions?.[id];
+  if (choices?.length && (!scope || scope.layers.has("link"))) {
+    const limit = limits.resolutions || 12;
+    blocks.push(`<section class="relationGroup unresolved"><h4 class="row">${i("pin")}${tr("已指定的引用")}<span class="grow"></span>${choices.length}</h4>
+      ${choices
+        .slice(0, limit)
+        .map(
+          (
+            entry,
+            j,
+          ) => `<button class="row" type="button" data-act="forgetReference" data-val="${j}" title="${esc(tr("解除引用指定") + " · " + entry.target)}">
+        <span class="grow truncate">[[${esc(entry.name)}]]<small class="truncate">${entry.available ? "" : tr("未找到目标") + " · "}${esc(entry.target)}</small></span>${i("undo-2")}</button>`,
+        )
+        .join("")}
+      ${choices.length > limit ? b("moreLinks", "chevron-down", tr("展开其余") + " (" + (choices.length - limit) + ")", "moreLinks", "", "resolutions") : ""}</section>`);
+  }
   const missing = graph.missing[id];
   if (missing?.length && (!scope || scope.layers.has("link")))
     blocks.push(`<section class="relationGroup unresolved"><h4 class="row">${i("unlink-2")}${tr("未解析的引用")}<span class="grow"></span>${missing.length}</h4>

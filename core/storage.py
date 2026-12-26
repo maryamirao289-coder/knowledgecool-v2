@@ -12,7 +12,15 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from . import review, views
-from .graph import MAX_INDEX_BYTES, build_graph, label, normalize, parse
+from .graph import (
+    MAX_INDEX_BYTES,
+    bindings,
+    build_graph,
+    label,
+    normalize,
+    parse,
+    short_name,
+)
 from .search import SCOPES, match_file, match_text, rank
 from .sources import bibliography
 
@@ -533,6 +541,8 @@ class Library:
         resolved = self._resolver.resolve(source, target, wiki)
         if resolved and resolved["key"]:
             self.resolve(resolved["key"])
+        elif resolved and resolved.get("ambiguous") and wiki and short_name(target):
+            resolved["name"] = short_name(target)
         elif resolved and "local" in resolved:
             local = Path(resolved.pop("local"))
             folder = local.parent.as_posix() if local.parent != Path(".") else ""
@@ -628,6 +638,10 @@ class Library:
             ]
             records[new] = record
         for rec in records.values():
+            if selected := bindings(rec):
+                rec["resolutions"] = {
+                    name: paths.get(dest, dest) for name, dest in selected.items()
+                }
             if "links" in rec:
                 rec["links"] = [paths.get(k, k) for k in rec["links"]]
         moved = []
@@ -677,6 +691,14 @@ class Library:
                     for key in deleted:
                         records.pop(key, None)
                     for rec in records.values():
+                        if selected := bindings(rec):
+                            rec["resolutions"] = {
+                                name: dest
+                                for name, dest in selected.items()
+                                if dest not in deleted
+                            }
+                            if not rec["resolutions"]:
+                                del rec["resolutions"]
                         if "links" in rec:
                             rec["links"] = [k for k in rec["links"] if k not in deleted]
                     self.handles = {
@@ -699,6 +721,43 @@ class Library:
                     records.get(k, {}).pop("favorite", None)
                     if not records.get(k):
                         records.pop(k, None)
+        elif action == "bind_ref":
+            if len(paths) != 2 or not (name := short_name(value)):
+                raise ValueError("请选择有效的同名引用目标")
+            target = self.key(paths[1])
+            result = self.reference(key, value, True)
+            facts = self._facts.get(key)
+            if (
+                not result
+                or target not in result.get("choices", [])
+                or not facts
+                or not any(
+                    wiki and short_name(raw) == name
+                    for raw, wiki in facts[1].references
+                )
+            ):
+                raise ValueError("引用或目标已变化，请刷新后重试")
+            record = records.setdefault(key, {})
+            selected = bindings(record)
+            selected[name] = target
+            if len(selected) > 512:
+                raise ValueError("请先清理不再使用的引用选择")
+            record["resolutions"] = selected
+        elif action == "forget_ref":
+            record = records.get(key, {})
+            selected = bindings(record)
+            if (
+                not isinstance(value, dict)
+                or not isinstance(value.get("name"), str)
+                or not value.get("target")
+                or selected.get(value["name"]) != value["target"]
+            ):
+                raise ValueError("引用或目标已变化，请刷新后重试")
+            del selected[value["name"]]
+            if selected:
+                record["resolutions"] = selected
+            else:
+                record.pop("resolutions", None)
         elif action in ("link", "unlink"):
             if len(paths) != 2 or paths[0] == paths[1]:
                 raise ValueError("请选择两篇不同的文档")
