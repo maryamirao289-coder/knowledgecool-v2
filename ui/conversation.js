@@ -16,6 +16,7 @@ import {
 } from "./view";
 import { active, exportItem } from "./sessions";
 import { render } from "./markdown";
+import { BlockCursor } from "./streamBlocks";
 
 // Replies are immutable. Keep their rendered DOM only as long as the message
 // object lives. Moving the node preserves its copy handlers without reparsing.
@@ -31,11 +32,14 @@ function paintAnswer(el, owner, content, sources) {
     el.replaceWith(previous.node);
     return;
   }
+  formatAnswer(el, content, sources);
+  answersCache.set(owner, { content, language, node: el });
+}
+function formatAnswer(el, content, sources) {
   render(el, content);
   citeSources(el, sources);
   // Section IDs used by the reader would repeat across answers.
   el.querySelectorAll("[id^=section-]").forEach((h) => h.removeAttribute("id"));
-  answersCache.set(owner, { content, language, node: el });
 }
 
 function pendingLabel(item, index) {
@@ -120,16 +124,47 @@ export function paintBatch(w, t) {
   updateBatch(w);
 }
 
-export function partial(t) {
+// Only append completed blocks. Avoid rebuilding formulas, copied code and
+// text ranges the user is still reading when the next delta arrives.
+const streams = new WeakMap();
+export function partial(t, sources, reset = false) {
   const node = $("#partial");
-  if (!node) return;
+  if (!node || !t.partial) return;
   const sc = $("#reading"),
-    bottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
-  const last = node.firstChild;
-  if (last?.nodeType === Node.TEXT_NODE && t.partial.startsWith(last.data))
-    last.appendData(t.partial.slice(last.length));
-  else node.textContent = t.partial;
-  if (bottom) sc.scrollTop = sc.scrollHeight;
+    selection = window.getSelection(),
+    selecting = !selection.isCollapsed && sc.contains(selection.anchorNode),
+    follow =
+      !selecting && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 52;
+  let state = streams.get(node);
+  if (!state || reset) {
+    const tail = document.createElement("div");
+    tail.className = "plain streamTail";
+    node.replaceChildren(tail);
+    state = { cursor: new BlockCursor(), tail, size: 0 };
+    streams.set(node, state);
+  }
+  const { cursor, tail, size } = state;
+  const start = cursor.ready;
+  // Avoid replacing a selected text node mid-copy. Only render the final
+  // version of extremely large blocks, which can expand to huge DOMs.
+  const end =
+    (selecting && selection.containsNode(tail, true)) ||
+    t.partial.length - start > 100000
+      ? start
+      : cursor.advance(t.partial);
+  if (end > start) {
+    const source = t.partial.slice(start, end);
+    if (source.trim()) {
+      const chunk = document.createElement("div");
+      formatAnswer(chunk, source, sources);
+      tail.before(chunk);
+      if (chunk.querySelector("[data-lucide]")) icons();
+    }
+    tail.textContent = t.partial.slice(end);
+  } else if (tail.lastChild) tail.lastChild.appendData(t.partial.slice(size));
+  else tail.textContent = t.partial.slice(size);
+  state.size = t.partial.length;
+  if (follow) sc.scrollTop = sc.scrollHeight;
 }
 
 export function conversation(main, w, { draw, saveControls, connectSave }) {
@@ -270,7 +305,7 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
   });
   if ($("#summary")) paintAnswer($("#summary"), t, t.summary, w.sources);
   else answersCache.delete(t);
-  partial(t);
+  partial(t, w.sources);
   const nodes = main.querySelectorAll(
     ".question,details,.error,figure,.loading",
   );
@@ -279,11 +314,16 @@ export function conversation(main, w, { draw, saveControls, connectSave }) {
   const jump = $("#jumpTurn"),
     questions = jump ? [...main.querySelectorAll(".question")] : [];
   if (t.position != null) reading.scrollTop = t.position;
+  else if (t.pending && t.partial) reading.scrollTop = reading.scrollHeight;
   else if (nodes.length)
     nodes[nodes.length - 1].scrollIntoView({ block: "start" });
   function syncScroll() {
     if (!reading.isConnected) return;
-    if (!t.pending) t.position = reading.scrollTop;
+    t.position =
+      t.pending &&
+      reading.scrollHeight - reading.scrollTop - reading.clientHeight < 52
+        ? null
+        : reading.scrollTop;
     if (jump) {
       const limit = reading.getBoundingClientRect().top + 42;
       const idx = questions.findLastIndex(

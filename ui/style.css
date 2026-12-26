@@ -639,7 +639,6 @@ article {
   line-height: 1.9;
   overflow-wrap: anywhere;
 }
-#partial,
 .plain {
   white-space: pre-wrap;
 }

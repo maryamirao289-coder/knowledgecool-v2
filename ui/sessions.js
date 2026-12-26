@@ -149,8 +149,16 @@ export async function execute(
                 : (update.offset === 0 ? "" : t.partial) + update.delta;
             offset = typeof update === "string" ? 0 : update.length;
             if (!finished && text !== t.partial) {
+              const previous = t.partial;
               t.partial = text;
-              notify(w, true, t);
+              notify(
+                w,
+                true,
+                t,
+                typeof update === "string"
+                  ? !text.startsWith(previous)
+                  : update.offset === 0,
+              );
             }
           } catch {
           } finally {
@@ -230,7 +238,6 @@ export async function execute(
         clearInterval(interval);
         t.pending = "";
         t.partial = "";
-        t.position = null;
         if (!w.stop && t !== items.at(-1)) notify(w, false, t);
       }
     }

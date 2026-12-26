@@ -367,10 +367,11 @@ document.addEventListener("paste", (e) => {
     attach(e.clipboardData.files[0]);
   }
 });
-function notify(s, part = false, changed = null) {
+function notify(s, part = false, changed = null, reset = false) {
   if (!part) persist(s);
   if (part) {
-    if (s === w && page === "home" && changed === active(s)) partial(changed);
+    if (s === w && page === "home" && changed === active(s))
+      partial(changed, s.sources, reset);
     return;
   }
   if (
