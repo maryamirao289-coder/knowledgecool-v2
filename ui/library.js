@@ -55,7 +55,12 @@ function opened() {
 }
 export function prepareSearch(query) {
   if (query !== undefined) state = { ...opened(), query };
+  // Ctrl+K is a library-wide search. Keep the current text selected so
+  // typing replaces it, but never inherit a hidden subset or selection.
   state.scope = "all";
+  state.folder = state.tag = "";
+  state.stars = false;
+  state.checked.clear();
   state.focus = false;
 }
 export function selectDocument(key, section = "", fromGraph = false) {
@@ -124,16 +129,31 @@ export function library(
       `<small>${s.checked.size ? tr("已选 ") + s.checked.size : shown.length + tr(" 篇文档")}</small><div class="grow"></div>${b("all", "", s.checked.size ? tr("取消选择") : tr("全选"))}${s.checked.size ? selectionTools() : select("sort", { ...(s.query ? { match: tr("相关度") } : {}), new: tr("最近更新"), name: tr("按名称") }, !s.query && s.sort === "match" ? "new" : s.sort)}`;
     icons();
   }
+  function searching(busy) {
+    catalog.classList.toggle("searching", busy);
+    // Leave the text field live throughout IME input, but don't allow
+    // selecting or deleting stale matches during the debounce or disk scan.
+    for (const node of catalog.querySelectorAll("#documents, #bulk")) {
+      node.inert = busy;
+      node.setAttribute("aria-busy", String(busy));
+    }
+  }
   async function refresh(force = false) {
     const seq = ++request;
     let d;
-    catalog.classList.add("searching");
+    searching(true);
     try {
       d = await searches.run("documents", s.query, force, s.scope);
     } catch (err) {
       if (!current() || seq !== request) return;
-      catalog.classList.remove("searching");
+      searching(false);
       data = null;
+      shown = [];
+      ++token;
+      handleReader?.dispose();
+      handleReader = null;
+      reader.replaceChildren();
+      main.classList.remove("focus");
       catalogRows.show([], "");
       $("#bulk").replaceChildren();
       $("#documents").innerHTML =
@@ -141,7 +161,7 @@ export function library(
       return;
     }
     if (!current() || seq !== request) return;
-    catalog.classList.remove("searching");
+    searching(false);
     data = d;
     if (d.warning) toast(tr(d.warning));
     const tags = new Set(data.files.flatMap((f) => f.tags));
@@ -268,7 +288,7 @@ export function library(
     s.query = e.target.value;
     if (s.sort === "match") s.reselect = true;
     ++request;
-    catalog.classList.add("searching");
+    searching(true);
     s.checked.clear();
     if (shown) bulk();
     clearTimeout(timeout);

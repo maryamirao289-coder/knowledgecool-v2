@@ -483,6 +483,9 @@ dialog:has(.editorBody) .error {
 #bulk select {
   font-size: 12px;
 }
+.catalog.searching :is(#documents, #bulk) {
+  opacity: 0.6;
+}
 .catalog.searching [data-act="refresh"] svg {
   animation: spin 0.9s linear infinite;
 }

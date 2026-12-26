@@ -37,8 +37,37 @@ await workspaceTests(async ({ rpc, page, errors, click, shot }) => {
       (await rpc("documents", "")).files.filter((x) => x.favorite).length,
       1,
     );
-    await click("onlyFavorites");
+    // Global search must not be silently narrowed by previous library filters.
+    await page.selectOption("#folderFilter", "控制");
+    await page.selectOption("#tagFilter", "控制");
+    await page.selectOption("#scopeFilter", "tag");
+    await entries(1);
+    await page.keyboard.press("Control+k");
+    await page.waitForSelector("#search:focus");
     await entries(14);
+    assert.equal(await page.inputValue("#folderFilter"), "");
+    assert.equal(await page.inputValue("#tagFilter"), "");
+    assert.equal(await page.inputValue("#scopeFilter"), "all");
+    assert.equal(
+      await page.getAttribute("[data-act=onlyFavorites]", "aria-pressed"),
+      "false",
+    );
+    await page.check('.entry input[data-key="控制/PWM.md"]');
+    const pending = await page.evaluate(() => {
+      const input = document.querySelector("#search");
+      input.focus();
+      input.value = "串口";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return ["#documents", "#bulk"].map(
+        (s) => document.querySelector(s).inert,
+      );
+    });
+    assert.deepEqual(pending, [true, true]);
+    await page.keyboard.press("Enter");
+    await entries(1);
+    await showing("嵌入式/串口.md");
+    assert.equal(await page.locator("#documents input:checked").count(), 0);
+    assert.equal(await page.locator("#bulk").evaluate((el) => el.inert), false);
     await page.fill("#search", "PWM");
     await page.keyboard.press("Enter");
     await page.waitForSelector("#documents .snippet");
