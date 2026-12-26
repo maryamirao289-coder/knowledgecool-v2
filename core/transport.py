@@ -19,6 +19,7 @@ class Control:
         self.sock = None
         self.attempts = 0
         self.usage = None
+        self.acknowledged = False
 
     def check(self):
         if self.event.is_set():

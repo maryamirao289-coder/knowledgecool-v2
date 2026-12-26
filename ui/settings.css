@@ -107,3 +107,29 @@ dialog:has(.settingsTabs) .fields {
     padding: 3px 0 4px;
   }
 }
+#editor .endpoint,
+#addressWarning {
+  display: block;
+  overflow-wrap: anywhere;
+}
+#addressWarning {
+  padding: 5px 9px;
+  font-weight: 500;
+  color: var(--graph-term);
+}
+.timeoutRow {
+  margin: 6px 0 8px;
+  font-size: 13px;
+  gap: 10px;
+}
+#requestTimeout {
+  width: 82px;
+  font-variant-numeric: tabular-nums;
+  padding: 5px 8px;
+}
+.timeoutRow small {
+  font-size: 12px;
+}
+dialog:has(.settingsTabs) footer {
+  z-index: 3;
+}

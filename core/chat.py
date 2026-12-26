@@ -9,42 +9,23 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
+from . import gateway
+from .responses import read_answer, response_text_from_payload, usage_from_payload
 from .transport import Control
 
-
-def response_text_from_payload(payload: dict) -> str:
-    if not isinstance(payload, dict):
-        raise TypeError("接口返回格式不兼容，请检查模型接口")
-    if isinstance(payload.get("output_text"), str) and payload["output_text"].strip():
-        return payload["output_text"].strip()
-    if payload.get("output"):
-        text = "".join(
-            p.get("text", "")
-            for m in payload["output"]
-            for p in m.get("content", [])
-            if p.get("type") == "output_text"
-        )
-        if text:
-            return text.strip()
-    choices = payload.get("choices") or []
-    if choices:
-        message = choices[0].get("message") or {}
-        content = message.get("content")
-        if isinstance(content, str):
-            return content.strip()
-        if isinstance(content, list):
-            parts = []
-            for item in content:
-                if isinstance(item, dict) and item.get("text"):
-                    parts.append(str(item["text"]))
-            return "".join(parts).strip()
-        if isinstance(choices[0].get("text"), str):
-            return choices[0]["text"].strip()
-    # A few OpenAI-compatible gateways expose a text field instead.
-    if isinstance(payload.get("text"), str):
-        return payload["text"].strip()
-    raise ValueError("API 返回中没有找到可显示的回答内容")
-
+__all__ = [
+    "Control",
+    "NoRedirect",
+    "endpoint",
+    "estimated_usage",
+    "generate",
+    "read_answer",
+    "remove_trailing_invitation",
+    "response_text_from_payload",
+    "summarize",
+    "system_prompt",
+    "usage_from_payload",
+]
 
 TRAILING_INVITATION_START = re.compile(
     r"(^|[\n。！？])\s*(?=(?:如果|若|如需|如有|欢迎|有需要|需要我))"
@@ -82,57 +63,6 @@ def remove_trailing_invitation(text: str) -> str:
     return cleaned or original
 
 
-def usage_from_payload(payload: dict):
-    usage = payload.get("usage")
-    if not isinstance(usage, dict):
-        return None
-    prompt = usage.get("prompt_tokens", usage.get("input_tokens"))
-    completion = usage.get("completion_tokens", usage.get("output_tokens"))
-    total = usage.get("total_tokens")
-    if prompt is None and completion is None and total is None:
-        return None
-    if any(
-        value is not None
-        and (
-            isinstance(value, bool)
-            or not isinstance(value, (int, float, str))
-            or isinstance(value, float)
-            and not value.is_integer()
-            or isinstance(value, str)
-            and not value.strip().isdecimal()
-        )
-        for value in (prompt, completion, total)
-    ):
-        return None
-    try:
-        prompt = int(prompt or 0)
-        completion = int(completion or 0)
-        total = int(total if total is not None else prompt + completion)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    if min(prompt, completion) < 0 or not prompt + completion <= total < 2**53:
-        return None
-    result = {
-        "prompt": prompt,
-        "completion": completion,
-        "total": total,
-        "estimated": False,
-    }
-    inputs = usage.get("prompt_tokens_details") or usage.get("input_tokens_details")
-    outputs = usage.get("completion_tokens_details") or usage.get(
-        "output_tokens_details"
-    )
-    cached = usage.get("prompt_cache_hit_tokens")
-    if isinstance(inputs, dict):
-        cached = inputs.get("cached_tokens", cached)
-    reasoning = outputs.get("reasoning_tokens") if isinstance(outputs, dict) else None
-    if type(cached) is int and 0 <= cached <= prompt:
-        result["cached"] = cached
-    if type(reasoning) is int and 0 <= reasoning <= completion:
-        result["reasoning"] = reasoning
-    return result
-
-
 def estimate_tokens(text: str) -> int:
     chinese = len(re.findall(r"[\u3400-\u9fff]", text))
     other = len(re.sub(r"[\u3400-\u9fff\s]", "", text))
@@ -155,7 +85,7 @@ def estimated_usage(messages, answer):
     }
 
 
-def system_prompt(mode, length, custom_prompt=""):
+def system_prompt(mode, length, custom_prompt="", english=False):
     if mode == "keyword":
         mode_text = "关键词模式：用户只输入一个词或短语，请解释它的概念、定义、核心要点、常见应用；涉及工程/科学概念时，补充必要的公式、变量含义和一个直观例子。"
     elif mode == "vision":
@@ -174,7 +104,7 @@ def system_prompt(mode, length, custom_prompt=""):
         "detailed": "详细，循序渐进地解释，必要时使用小标题、列表、公式和例子。",
     }[length]
     return (
-        "你是‘知识库’里的专业 AI 学习助手。请使用准确、自然的中文回答，避免无根据地编造事实。请使用 Markdown，行内数学用 $...$，独立公式用 $$...$$。\n"
+        f"你是‘知识库’里的专业 AI 学习助手。请使用准确、自然的{'英文' if english else '中文'}回答，避免无根据地编造事实。请使用 Markdown，行内数学用 $...$，独立公式用 $$...$$。\n"
         + mode_text
         + "\n回答长度要求："
         + length_text
@@ -240,131 +170,15 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _incomplete(payload):
-    return payload.get("status") in (
-        "incomplete",
-        "failed",
-        "cancelled",
-        "in_progress",
-        "queued",
-    ) or any(
-        choice.get("finish_reason") in {"length", "content_filter"}
-        for choice in payload.get("choices") or []
-    )
-
-
-def read_answer(response, progress, control=None):
-    def account(payload):
-        data = usage_from_payload(payload)
-        if data and control is not None:
-            control.usage = data
-        return data
-
-    content_type = response.headers.get("Content-Type", "").lower()
-    if "html" in content_type:
-        raise ValueError("接口返回网页，请检查 API 地址是否缺少 /v1 或指向登录页")
-    if "event-stream" not in content_type:
-        raw = response.read().decode("utf-8-sig").strip()
-        if not raw:
-            raise http.client.IncompleteRead(b"")
-        if not raw.startswith(("data:", "event:", ":")):
-            try:
-                data = json.loads(raw)
-            except ValueError:
-                raise ValueError(
-                    "返回内容不是 JSON，请核对地址（常见为 /v1）和 Chat Completions 兼容性"
-                )
-            if not isinstance(data, dict):
-                raise TypeError("接口返回格式不兼容，请检查模型接口")
-            usage = account(data)
-            if data.get("error"):
-                raise ValueError("接口返回错误，请检查模型名称、额度及权限")
-            if _incomplete(data):
-                try:
-                    progress(response_text_from_payload(data))
-                except ValueError:
-                    pass
-                raise ValueError("接口提前结束了回答，请检查输出长度或服务限制")
-            return response_text_from_payload(data), usage
-        response = raw.encode().splitlines()
-    text, usage, complete, responses = "", None, False, False
-    for line in response:
-        line = line.decode("utf-8-sig").strip()
-        if not line.startswith("data:"):
-            continue
-        if line[5:].strip() == "[DONE]":
-            if not responses:
-                complete = True
-            break
-        if not line[5:].strip():
-            continue
-        try:
-            chunk = json.loads(line[5:])
-        except ValueError:
-            raise ValueError("流式数据格式异常，请检查接口或关闭流式显示") from None
-        if not isinstance(chunk, dict):
-            raise TypeError("接口返回格式不兼容，请检查模型接口")
-        event = chunk.get("type")
-        usage = account(chunk) or usage
-        if isinstance(chunk.get("response"), dict):
-            usage = account(chunk["response"]) or usage
-        if chunk.get("error") or event in (
-            "error",
-            "response.failed",
-            "response.cancelled",
-        ):
-            raise ValueError("生成中断，请检查模型与接口状态")
-        if isinstance(event, str) and event.startswith("response."):
-            responses = True
-            if event == "response.output_text.delta":
-                delta = chunk.get("delta")
-                if not isinstance(delta, str):
-                    raise TypeError("接口返回格式不兼容，请检查模型接口")
-                text += delta
-                if delta:
-                    progress(text)
-            elif event in ("response.completed", "response.incomplete"):
-                final = chunk.get("response") or {}
-                try:
-                    answer = response_text_from_payload(final)
-                except ValueError:
-                    answer = ""
-                if answer and answer != text.strip():
-                    text = answer
-                    progress(text)
-                if event == "response.incomplete" or _incomplete(final):
-                    raise ValueError("接口提前结束了回答，请检查输出长度或服务限制")
-                complete = True
-                break
-            continue
-        for choice in (chunk.get("choices") or [])[:1]:
-            part = choice.get("delta") or choice.get("message") or {}
-            delta = part.get("content") or choice.get("text") or ""
-            if isinstance(delta, list):
-                delta = "".join(
-                    item.get("text", "") for item in delta if isinstance(item, dict)
-                )
-            if not isinstance(delta, str):
-                raise TypeError("接口返回格式不兼容，请检查模型接口")
-            text += delta
-            if delta:
-                progress(text)
-            complete |= bool(choice.get("finish_reason"))
-        if _incomplete(chunk):
-            raise ValueError("接口提前结束了回答，请检查输出长度或服务限制")
-    if not complete:
-        raise http.client.IncompleteRead(b"")
-    return text.strip(), usage
-
-
 def generate(profile, messages, progress, open_url=None, control=None):
     managed = control is not None
     control = control or Control()
     vision = any(isinstance(m.get("content"), list) for m in messages)
     url = endpoint(profile["base_url"])
-    key = profile["api_key"].strip()
-    if not key and urlsplit(url).hostname not in ("localhost", "127.0.0.1", "::1"):
-        raise ValueError("请先在设置中填写 API Key")
+    key = gateway.validate_key(profile["api_key"].strip())
+    if not key and not gateway.local_host(url):
+        raise ValueError(gateway.NO_KEY)
+    request_timeout = gateway.timeout(profile, vision)
     headers = {"Content-Type": "application/json"}
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -423,7 +237,7 @@ def generate(profile, messages, progress, open_url=None, control=None):
             req = urllib.request.Request(
                 url, json.dumps(body, ensure_ascii=False).encode(), headers
             )
-            with open_url(req, timeout=300 if vision else 120) as response:
+            with open_url(req, timeout=request_timeout) as response:
                 answer, usage = read_answer(response, publish, control)
             control.check()
             if not answer:
@@ -434,30 +248,18 @@ def generate(profile, messages, progress, open_url=None, control=None):
                 "attempts": attempt,
             }
         except urllib.error.HTTPError as exc:
-            raw_delay = (exc.headers or {}).get("Retry-After", "")
-            if str(raw_delay).strip().isdecimal() and len(str(raw_delay)) < 10:
-                retry_wait = int(raw_delay)
+            retry_wait = gateway.retry_after((exc.headers or {}).get("Retry-After"))
             with exc:
-                try:
-                    detail = str(json.loads(exc.read(4096))["error"]["message"])
-                    if key:
-                        detail = detail.replace(key, "***")
-                    detail = detail[:240]
-                except (
-                    ValueError,
-                    KeyError,
-                    TypeError,
-                    AttributeError,
-                    IndexError,
-                    OSError,
-                    http.client.HTTPException,
-                ):
-                    detail = "检查地址、密钥、模型权限和额度"
-            if retry_wait and retry_wait > 30:
+                detail = gateway.http_hint(exc)
+            if retry_wait > 30:
                 raise ValueError(
                     f"HTTP {exc.code} · {detail} · Retry-After {retry_wait}s"
                 ) from None
-            if exc.code not in (408, 429, 500, 502, 503, 504) or attempt == attempts:
+            if (
+                exc.code not in gateway.RETRYABLE
+                or detail in gateway.PERMANENT
+                or attempt == attempts
+            ):
                 raise ValueError(f"HTTP {exc.code} · {detail}") from None
         except (OSError, http.client.HTTPException) as exc:
             control.check()
@@ -471,6 +273,8 @@ def generate(profile, messages, progress, open_url=None, control=None):
                 raise ValueError("接口只返回了部分数据，未自动重试") from None
             if received:
                 raise ValueError("流式回答中断，已保留收到的部分，未自动重试") from None
+            if control.acknowledged:
+                raise ValueError("接口已开始处理但没有完整返回，未自动重试") from None
             if vision:
                 raise ValueError(
                     f"识图连接中断或超时（{type(exc).__name__}），未自动重试。请检查中转接口的图片输入支持和超时设置。"

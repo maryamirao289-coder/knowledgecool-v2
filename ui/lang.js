@@ -1,4 +1,53 @@
 const en = {
+  超时秒数: "Timeout (s)",
+  默认: "Default",
+  "每次连接或读取等待。默认文字 120 秒，识图 300 秒。":
+    "Per connection or read. Defaults to 120 s for text, 300 s for images.",
+  "此远程接口使用 HTTP，密钥和问答将以明文传输。":
+    "This remote URL uses HTTP. Credentials and chat text will travel unencrypted.",
+  "当前仅填写了域名。请核对服务商是否要求 /v1 等路径。":
+    "Only a hostname is set. Check if your provider expects a path such as /v1.",
+  "当前地址疑似其他接口，请填写问答基础地址或完整问答端点。":
+    "This looks like a different API. Enter a chat base URL or a complete chat endpoint.",
+  "超时时间请设为 10 到 1800 秒之间的整数":
+    "Enter an integer timeout of 10 to 1800 seconds.",
+  "接口已开始处理但没有完整返回，未自动重试":
+    "The provider acknowledged the request but did not finish. No automatic retry.",
+  "返回内容不是 JSON，请核对地址（常见为 /v1）和 Chat Completions 兼容性":
+    "Non-JSON response. Check the API version path and compatibility.",
+  "API 返回中没有找到可显示的回答内容":
+    "This response contains no text to display.",
+  "请核对接口支持的格式、模型名称和请求参数":
+    "Check the format, model name and request parameters.",
+  "接口额度不足，请检查服务商账户与余额":
+    "Check your provider account and remaining credits.",
+  "请求过于频繁，请稍后再试": "Too many requests. Try again later.",
+  "请核对该站点的 API Key，确认密钥未过期":
+    "Check that the API key is valid for this provider.",
+  "当前密钥无权调用此接口或模型，请检查模型权限":
+    "This key cannot access the selected endpoint or model.",
+  "请核对请求地址、版本路径（如 /v1）和模型名称":
+    "Check the endpoint, version path (e.g. /v1) and model name.",
+  "此地址不接受 POST 请求，请确认填写的是模型接口地址":
+    "This address does not accept POST. Check your model API URL.",
+  "服务端等待超时，请稍后重试": "The server timed out. Try again later.",
+  "请求内容过大，请减少上下文或图片大小":
+    "Shorten the request or reduce the image size.",
+  "服务端处理失败，请稍后重试": "Server error. Try again later.",
+  "网关无法获得上游响应，请稍后重试": "Bad gateway. Try again later.",
+  "服务暂时不可用，请稍后重试": "Service temporarily unavailable.",
+  "网关等待上游超时，请检查中转站状态": "Gateway timeout. Check your relay.",
+  "上下文超出模型限制，请缩短问题、摘录或对话":
+    "Context limit exceeded. Shorten the question, notes or conversation.",
+  "模型不存在或当前账户不可用，请核对模型名称和权限":
+    "Model unavailable. Check the name and account permissions.",
+  "接口不支持当前流式参数，请关闭流式 Token 统计或流式显示":
+    "Unsupported stream parameters. Disable streaming usage or streaming.",
+  "接口要求重定向，为保护密钥已停止，请填写最终请求地址":
+    "Redirect blocked to protect the key. Enter the final URL.",
+  "密钥格式异常，请只粘贴 API Key 本身": "Paste only the API key.",
+  "检查地址、密钥、模型权限和额度":
+    "Check the address, key, permissions and quota.",
   二级标题: "Heading 2",
   加粗: "Bold",
   斜体: "Italic",
@@ -766,6 +815,14 @@ export function setLanguage(lang) {
   document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
   document.title = tr("知识库");
 }
-export const tr = (s) =>
-  document.documentElement.lang === "en" && Object.hasOwn(en, s) ? en[s] : s;
+export function tr(s) {
+  if (document.documentElement.lang !== "en") return s;
+  if (Object.hasOwn(en, s)) return en[s];
+  if (typeof s === "string" && /^(?:Image API )?HTTP \d{3} · /.test(s))
+    return s
+      .split(" · ")
+      .map((item) => (Object.hasOwn(en, item) ? en[item] : item))
+      .join(" · ");
+  return s;
+}
 export const english = () => document.documentElement.lang === "en";

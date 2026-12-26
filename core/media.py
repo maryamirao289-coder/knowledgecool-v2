@@ -9,6 +9,7 @@ import urllib.request
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from . import gateway
 from .chat import NoRedirect, endpoint, usage_from_payload
 from .transport import Control
 
@@ -62,11 +63,11 @@ def generate(profile, source, style, custom, language, root, control=None):
     if not design:
         raise ValueError("Specify an illustration style")
     url = image_url(profile["base_url"])
-    key = profile.get("api_key", "").strip()
+    key = gateway.validate_key(profile.get("api_key", "").strip())
     headers = {"Content-Type": "application/json"}
     if key:
         headers["Authorization"] = "Bearer " + key
-    elif urlsplit(url).hostname not in ("localhost", "127.0.0.1", "::1"):
+    elif not gateway.local_host(url):
         raise ValueError("Image API Key required")
     prompt = (
         "Create ONE educational infographic. Distill the supplied answer into a title, the main conclusion and 3–5 concise points. Preserve units and facts. Use legible labels in "
@@ -110,7 +111,9 @@ def generate(profile, source, style, custom, language, root, control=None):
                 raise ValueError("Image exceeds 20 MB")
             fmt = extension(raw)
     except urllib.error.HTTPError as exc:
-        raise ValueError(f"Image API HTTP {exc.code}") from None
+        with exc:
+            detail = gateway.http_hint(exc)
+        raise ValueError(f"Image API HTTP {exc.code} · {detail}") from None
     except (IndexError, KeyError, TypeError, json.JSONDecodeError, AttributeError):
         raise ValueError("Expected data[0].b64_json or data[0].url") from None
     control.check()

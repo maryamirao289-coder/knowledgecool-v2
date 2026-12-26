@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from . import archive, chat, examples, key_storage, media, metrics, sources
+from . import archive, chat, examples, gateway, key_storage, media, metrics, sources
 from .storage import (
     PROVIDER_PRESETS,
     Library,
@@ -146,6 +146,8 @@ class Desktop:
                     media.image_url(p["base_url"])
                     if not p["model"].strip():
                         raise ValueError("Image model required")
+                    if "api_key" in p:
+                        gateway.validate_key(p["api_key"])
                     key_storage.merge(p, old)
                     cfg["image_api"] = p
                 else:
@@ -154,8 +156,11 @@ class Desktop:
                 for name, p in changes["api_profiles"].items():
                     old = cfg["api_profiles"].get(p.pop("original", name), {})
                     chat.endpoint(p["base_url"])
+                    gateway.timeout(p)
                     if not p["model"].strip():
                         raise ValueError("请填写模型名称")
+                    if "api_key" in p:
+                        gateway.validate_key(p["api_key"])
                     key_storage.merge(p, old)
                 cfg["api_profiles"] = changes["api_profiles"]
             selected = cfg["api_profiles"][cfg["selected_api_profile"]]
@@ -508,6 +513,7 @@ class Desktop:
     def ask(self, uid, name, options, messages, kind):
         with self._lock:
             profile = dict(self._cfg["api_profiles"][name])
+            english = self._cfg.get("language") == "en"
             control = self._begin(uid)
         started = time.monotonic()
         row = self._metric(uid, name, profile["model"], kind)
@@ -524,6 +530,10 @@ class Desktop:
             messages = [{"role": m["role"], "content": m["content"]} for m in original]
             if kind == "AI总结":
                 payload = chat.summarize(messages)
+                if english:
+                    payload[0]["content"] = payload[0]["content"].replace(
+                        "中文 Markdown", "英文 Markdown"
+                    )
             else:
                 if options["mode"] == "vision":
                     photo = media.validate(original[0]["image"])
@@ -532,13 +542,17 @@ class Desktop:
                         {"type": "image_url", "image_url": {"url": photo}},
                     ]
                 payload = [
-                    {"role": "system", "content": chat.system_prompt(**options)},
+                    {
+                        "role": "system",
+                        "content": chat.system_prompt(**options, english=english),
+                    },
                     *messages,
                 ]
-            if self._cfg.get("language") == "en":
-                payload[0]["content"] = (
-                    payload[0]["content"].replace("中文", "英文")
-                    + "\nRespond in English throughout, including headings."
+            if english:
+                payload[0]["content"] += (
+                    "\nReply in English unless the custom instructions specify another language."
+                    if kind != "AI总结" and options.get("mode") == "custom"
+                    else "\nRespond in English throughout, including headings."
                 )
             if excerpts is not None:
                 sources.attach(payload, excerpts, options["mode"], kind)
@@ -577,7 +591,7 @@ class Desktop:
                 if row["kind"].startswith("识图"):
                     if "413" in reason:
                         reason = "图片超过接口大小限制，请裁剪后再试。" + reason
-                    elif "HTTP 4" in reason:
+                    elif reason.startswith(("HTTP 400", "HTTP 415", "HTTP 422")):
                         reason = (
                             "识图请求被拒绝，请核对中转站的多模态支持、模型权限和图片格式。"
                             + reason

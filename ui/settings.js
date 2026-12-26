@@ -12,6 +12,7 @@ import {
   field,
 } from "./view";
 import "./settings.css";
+import { inspectAddress, readTimeout } from "./endpoint";
 export function settings(cfg, save, current = cfg.selected_api_profile) {
   const profiles = structuredClone(cfg.api_profiles);
   const bindings = { ...cfg.mode_model_bindings };
@@ -157,6 +158,17 @@ export function settings(cfg, save, current = cfg.selected_api_profile) {
     p.stream_usage = $("#streamUsage").checked;
     p.stream = $("#stream").checked;
     p.no_retry = $("#noRetry").checked;
+    const timeout = readTimeout($("#requestTimeout").value);
+    if (Number.isNaN(timeout))
+      throw Error(tr("超时时间请设为 10 到 1800 秒之间的整数"));
+    if (timeout == null) delete p.timeout;
+    else p.timeout = timeout;
+    const inspection = inspectAddress(
+      p.base_url,
+      p.api_format,
+      p.vision_responses,
+    );
+    if (inspection.error) throw Error(tr(inspection.error));
     if ($("#secret").value || $("#clearKey").checked) {
       p.api_key = $("#clearKey").checked ? "" : $("#secret").value.trim();
       p.has_key = !!p.api_key;
@@ -199,6 +211,8 @@ export function settings(cfg, save, current = cfg.selected_api_profile) {
  ${field(tr("请求格式"), select("apiFormat", { chat: "Chat Completions", responses: "Responses API" }, format))}
  ${field("API Key", input("secret", "", p.key_locked ? tr("无法读取，请重新输入") : p.api_key || p.has_key ? tr("已保存，留空保留原密钥") : tr("本地接口可留空"), "password"))}</div>
  <small class="endpoint"></small>
+ <small id="addressWarning" role="status" hidden></small>
+ <div class="timeoutRow row wrap"><label class="row">${tr("超时秒数")}<input type="text" id="requestTimeout" autocomplete="off" inputmode="numeric" maxlength="5" value="${esc(p.timeout ?? "")}" placeholder="${tr("默认")}"></label><small>${tr("每次连接或读取等待。默认文字 120 秒，识图 300 秒。")}</small></div>
  <div class="profileOptions">
   <label class="toggle"><input id="stream" type="checkbox" ${p.stream ? "checked" : ""}> ${tr("流式显示")}</label>
   <label class="toggle"><input id="noRetry" type="checkbox" ${p.no_retry ? "checked" : ""}> ${tr("禁用自动重试")}</label>
@@ -223,18 +237,24 @@ export function settings(cfg, save, current = cfg.selected_api_profile) {
       $("#" + k).onchange = (e) => (bindings[k] = e.target.value);
     const endpoint = () => {
       const raw = $("#base").value.trim().replace(/\/+$/, "");
-      const url = raw.replace(/\/(chat\/completions|responses)$/, "");
       const responses = $("#apiFormat").value === "responses";
       const visionOnly = !responses && $("#visionResponses").checked;
       $("#visionResponses").parentElement.hidden = responses;
       $("#streamUsage").parentElement.hidden =
         responses || !$("#stream").checked;
-      $(".endpoint").textContent = raw
-        ? tr("请求地址  ") +
-          url +
-          (responses ? "/responses" : "/chat/completions") +
-          (visionOnly ? "\n" + tr("识图") + "  " + url + "/responses" : "")
-        : "";
+      const check = inspectAddress(raw, $("#apiFormat").value, visionOnly);
+      const warning = $("#addressWarning");
+      const empty = !raw || check.error;
+      warning.hidden = !raw || !(check.error || check.warnings?.length);
+      warning.textContent = check.error
+        ? tr(check.error)
+        : check.warnings.map(tr).join(" ");
+      $(".endpoint").hidden = !!empty;
+      $(".endpoint").textContent = empty
+        ? ""
+        : tr("请求地址  ") +
+          check.url +
+          (check.vision ? "\n" + tr("识图") + "  " + check.vision : "");
     };
     $("#stream").onchange =
       $("#visionResponses").onchange =

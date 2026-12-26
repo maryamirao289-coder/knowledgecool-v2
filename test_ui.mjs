@@ -290,6 +290,15 @@ await withBrowser(async (context, url) => {
   await shot("small");
   await click("settings");
   await shot("settings");
+  await page.fill("#base", "https://example.org");
+  assert.match(await page.innerText("#addressWarning"), /域名/);
+  await page.fill("#base", "https://example.org/?key=never-show");
+  assert.equal(await page.isVisible(".endpoint"), false);
+  assert.doesNotMatch(await page.textContent("#addressWarning"), /never-show/);
+  await page.fill("#requestTimeout", "5");
+  await page.click("dialog .primary");
+  await page.waitForSelector("#dialog-error:not(:empty)");
+  await page.fill("#requestTimeout", "480");
   await page.fill("#base", "https://example.org/v1/responses");
   assert.equal(await page.inputValue("#apiFormat"), "responses");
   assert.match(await page.innerText(".endpoint"), /v1\/responses$/);
@@ -312,6 +321,7 @@ await withBrowser(async (context, url) => {
   await page.waitForSelector("dialog", { state: "hidden" });
   await click("settings");
   assert(await page.isChecked("#noRetry"));
+  assert.equal(await page.inputValue("#requestTimeout"), "480");
   await page.click('[data-act="prefTab"][data-val=safety]');
   assert(await page.isChecked("#protectKeys"));
   await page.uncheck("#protectKeys");
